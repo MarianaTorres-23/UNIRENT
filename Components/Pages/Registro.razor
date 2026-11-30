@@ -1,0 +1,305 @@
+@page "/registro"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+@inject UniRentDbContext Db
+
+<PageTitle>Registro - UniRent</PageTitle>
+
+<div class="container py-5">
+
+    <div class="row justify-content-center">
+
+        <div class="col-md-7 col-lg-6">
+
+            <div class="card shadow-sm">
+
+                <div class="card-body p-4">
+
+                    <!-- ENCABEZADO -->
+                    <div class="text-center mb-4">
+
+                        <div style="font-size: 50px;">
+                            🎓
+                        </div>
+
+                        <h2>Crear cuenta</h2>
+
+                        <p class="text-muted">
+                            Regístrate para comenzar a rentar productos.
+                        </p>
+
+                    </div>
+
+                    <!-- NOMBRE -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Nombre
+                        </label>
+
+                        <input type="text"
+                               class="form-control"
+                               placeholder="Escribe tu nombre"
+                               @bind="nombre" />
+
+                    </div>
+
+                    <!-- APELLIDOS -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Apellidos
+                        </label>
+
+                        <input type="text"
+                               class="form-control"
+                               placeholder="Escribe tus apellidos"
+                               @bind="apellidos" />
+
+                    </div>
+
+                    <!-- CORREO -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Correo electrónico
+                        </label>
+
+                        <input type="email"
+                               class="form-control"
+                               placeholder="ejemplo@universidad.edu.mx"
+                               @bind="correo" />
+
+                    </div>
+
+                    <!-- UNIVERSIDAD -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Universidad
+                        </label>
+
+                        <input type="text"
+                               class="form-control"
+                               placeholder="Escribe el nombre de tu universidad"
+                               @bind="universidad" />
+
+                        <small class="text-muted">
+                            Si tu universidad todavía no está registrada,
+                            se agregará automáticamente.
+                        </small>
+
+                    </div>
+
+                    <!-- CONTRASEÑA -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Contraseña
+                        </label>
+
+                        <input type="password"
+                               class="form-control"
+                               placeholder="Crea una contraseña"
+                               @bind="contrasena" />
+
+                    </div>
+
+                    <!-- CONFIRMAR CONTRASEÑA -->
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Confirmar contraseña
+                        </label>
+
+                        <input type="password"
+                               class="form-control"
+                               placeholder="Repite tu contraseña"
+                               @bind="confirmarContrasena" />
+
+                    </div>
+
+                    <!-- MENSAJE DE ERROR -->
+                    @if (!string.IsNullOrEmpty(mensajeError))
+                    {
+                        <div class="alert alert-danger">
+                            @mensajeError
+                        </div>
+                    }
+
+                    <!-- MENSAJE DE ÉXITO -->
+                    @if (registroExitoso)
+                    {
+                        <div class="alert alert-success">
+
+                            <strong>¡Registro exitoso! 🎉</strong>
+
+                            <br />
+
+                            Tu cuenta de UniRent fue creada correctamente.
+
+                        </div>
+                    }
+
+                    <!-- BOTÓN REGISTRARSE -->
+                    <button class="btn btn-primary w-100 mt-2"
+                            @onclick="Registrar">
+
+                        Crear mi cuenta
+
+                    </button>
+
+                    <!-- LOGIN -->
+                    <div class="text-center mt-4">
+
+                        <span class="text-muted">
+                            ¿Ya tienes una cuenta?
+                        </span>
+
+                        <a href="/login"
+                           class="text-decoration-none">
+                            Inicia sesión
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+@code {
+
+    // datos del usuario
+
+    private string nombre = "";
+
+    private string apellidos = "";
+
+    private string correo = "";
+
+    private string universidad = "";
+
+    private string contrasena = "";
+
+    private string confirmarContrasena = "";
+
+
+    // mensajes
+
+    private string mensajeError = "";
+
+    private bool registroExitoso = false;
+
+
+    // registrar usuario
+
+    private async Task Registrar()
+    {
+        mensajeError = "";
+        registroExitoso = false;
+
+
+        // comprobar campos vacios
+
+        if (string.IsNullOrWhiteSpace(nombre) ||
+            string.IsNullOrWhiteSpace(apellidos) ||
+            string.IsNullOrWhiteSpace(correo) ||
+            string.IsNullOrWhiteSpace(universidad) ||
+            string.IsNullOrWhiteSpace(contrasena) ||
+            string.IsNullOrWhiteSpace(confirmarContrasena))
+        {
+            mensajeError = "Por favor completa todos los campos.";
+            return;
+        }
+
+
+        // comprobar contraseñas
+
+        if (contrasena != confirmarContrasena)
+        {
+            mensajeError = "Las contraseñas no coinciden.";
+            return;
+        }
+
+
+        // comprobar longitud
+
+        if (contrasena.Length < 6)
+        {
+            mensajeError =
+                "La contraseña debe tener al menos 6 caracteres.";
+            return;
+        }
+
+
+        // comprobar si el correo ya existe
+
+        var usuarioExistente = await Db.Usuarios
+            .FirstOrDefaultAsync(u => u.Correo == correo);
+
+        if (usuarioExistente != null)
+        {
+            mensajeError = "Ya existe una cuenta con ese correo.";
+            return;
+        }
+
+
+        // buscar universidad
+
+        var universidadExistente = await Db.Universidades
+            .FirstOrDefaultAsync(u => u.Nombre == universidad);
+
+
+        // si no existe, crearla
+
+        if (universidadExistente == null)
+        {
+            universidadExistente = new Universidad
+            {
+                Nombre = universidad
+            };
+
+            Db.Universidades.Add(universidadExistente);
+
+            await Db.SaveChangesAsync();
+        }
+
+
+        // crear usuario 
+        var nuevoUsuario = new Usuario
+        {
+            Nombre = nombre,
+            Apellidos = apellidos,
+            Correo = correo,
+            Contrasena = contrasena,
+            UniversidadId = universidadExistente.Id
+        };
+
+
+        Db.Usuarios.Add(nuevoUsuario);
+
+        await Db.SaveChangesAsync();
+
+        registroExitoso = true;
+
+
+        // limpiar formulario
+
+        nombre = "";
+        apellidos = "";
+        correo = "";
+        universidad = "";
+        contrasena = "";
+        confirmarContrasena = "";
+    }
+
+}

@@ -1,0 +1,240 @@
+@page "/mi-cuenta-bancaria"
+
+@using Microsoft.EntityFrameworkCore
+@using  global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Mi cuenta bancaria - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Mi cuenta bancaria</h2>
+
+    <p class="text-muted">
+        Registra los datos de la cuenta donde se depositarán tus ganancias
+        por las rentas realizadas.
+    </p>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para administrar tu cuenta bancaria.
+        </div>
+    }
+    else if (cargando)
+    {
+        <p>Consultando información...</p>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <h5 class="mb-3">Datos del titular</h5>
+
+                <div class="mb-3">
+                    <label class="form-label">Nombre completo del titular</label>
+                    <input class="form-control"
+                           type="text"
+                           @bind="NombreTitular"
+                           placeholder="Nombre del titular" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Banco</label>
+                    <input class="form-control"
+                           type="text"
+                           @bind="Banco"
+                           placeholder="Nombre del banco" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">CLABE interbancaria</label>
+                    <input class="form-control"
+                           type="text"
+                           inputmode="numeric"
+                           maxlength="18"
+                           @bind="CLABE"
+                           placeholder="18 dígitos" />
+                    <small class="text-muted">
+                        Para las pruebas del proyecto utiliza únicamente
+                        una CLABE ficticia de 18 dígitos.
+                    </small>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(mensaje))
+                {
+                    <div class="alert @(esError ? "alert-danger" : "alert-success")">
+                        @mensaje
+                    </div>
+                }
+
+                <button class="btn btn-primary"
+                        disabled="@guardando"
+                        @onclick="GuardarCuenta">
+                    @(guardando ? "Guardando..." : "Guardar cuenta bancaria")
+                </button>
+
+                @if (cuentaExiste)
+                {
+                    <div class="mt-4">
+                        <hr />
+                        <h6>Información de la cuenta registrada</h6>
+
+                        <p class="mb-1">
+                            <strong>Estado:</strong> @EstadoVerificacion
+                        </p>
+
+                        <p class="mb-0">
+                            <strong>Fecha de registro:</strong>
+                            @FechaRegistro.ToString("dd/MM/yyyy")
+                        </p>
+                    </div>
+                }
+
+            </div>
+        </div>
+
+        <div class="alert alert-info mt-3">
+            <strong>Información sobre los depósitos</strong>
+            <p class="mb-0">
+                Los depósitos de las ganancias están programados para realizarse
+                los viernes, una vez que se cumplan las condiciones de cada renta.
+            </p>
+        </div>
+    }
+</div>
+
+@code {
+    private CuentaBancaria? cuenta;
+
+    private string NombreTitular = "";
+    private string Banco = "";
+    private string CLABE = "";
+
+    private string EstadoVerificacion = "Pendiente";
+    private DateTime FechaRegistro = DateTime.Now;
+
+    private bool cargando = true;
+    private bool guardando = false;
+    private bool cuentaExiste = false;
+    private bool esError = false;
+
+    private string mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCuenta();
+    }
+
+    private async Task CargarCuenta()
+    {
+        cargando = true;
+
+        try
+        {
+            if (!Sesion.EstaLogueado)
+                return;
+
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            cuenta = await Db.CuentasBancarias
+                .FirstOrDefaultAsync(c => c.UsuarioId == usuarioId);
+
+            if (cuenta != null)
+            {
+                cuentaExiste = true;
+
+                NombreTitular = cuenta.NombreTitular;
+                Banco = cuenta.Banco;
+                CLABE = cuenta.CLABE;
+
+                EstadoVerificacion = cuenta.EstadoVerificacion;
+                FechaRegistro = cuenta.FechaRegistro;
+            }
+        }
+        catch
+        {
+            mensaje = "No fue posible consultar la cuenta bancaria.";
+            esError = true;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task GuardarCuenta()
+    {
+        if (guardando || !Sesion.EstaLogueado)
+            return;
+
+        mensaje = "";
+        esError = false;
+
+        if (string.IsNullOrWhiteSpace(NombreTitular) ||
+            string.IsNullOrWhiteSpace(Banco) ||
+            string.IsNullOrWhiteSpace(CLABE))
+        {
+            mensaje = "Completa todos los campos.";
+            esError = true;
+            return;
+        }
+
+        if (CLABE.Length != 18 || !CLABE.All(char.IsDigit))
+        {
+            mensaje = "La CLABE de prueba debe contener exactamente 18 dígitos.";
+            esError = true;
+            return;
+        }
+
+        guardando = true;
+
+        try
+        {
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            var cuentaDb = await Db.CuentasBancarias
+                .FirstOrDefaultAsync(c => c.UsuarioId == usuarioId);
+
+            if (cuentaDb == null)
+            {
+                cuentaDb = new CuentaBancaria
+                {
+                    UsuarioId = usuarioId,
+                    FechaRegistro = DateTime.Now,
+                    EstadoVerificacion = "Pendiente"
+                };
+
+                Db.CuentasBancarias.Add(cuentaDb);
+            }
+
+            cuentaDb.NombreTitular = NombreTitular.Trim();
+            cuentaDb.Banco = Banco.Trim();
+            cuentaDb.CLABE = CLABE;
+            cuentaDb.EstadoVerificacion = "Pendiente";
+
+            await Db.SaveChangesAsync();
+
+            cuentaExiste = true;
+            EstadoVerificacion = cuentaDb.EstadoVerificacion;
+            FechaRegistro = cuentaDb.FechaRegistro;
+
+            mensaje = "Los datos de la cuenta se guardaron correctamente.";
+        }
+        catch
+        {
+            mensaje = "No fue posible guardar la cuenta bancaria.";
+            esError = true;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+}

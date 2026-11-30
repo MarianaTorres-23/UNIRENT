@@ -1,0 +1,199 @@
+@page "/configurar-cuenta-unirent"
+
+@using Microsoft.EntityFrameworkCore
+@using  global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Configurar cuenta UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Cuenta receptora de UniRent</h2>
+
+    <p class="text-muted">
+        Registra la cuenta bancaria donde los rentadores realizarán
+        sus pagos de renta.
+    </p>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión.
+        </div>
+    }
+    else if (Sesion.UsuarioActual?.Rol != "Administrador")
+    {
+        <div class="alert alert-danger">
+            No tienes permiso para acceder a esta sección.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Consultando información...</p>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <div class="mb-3">
+                    <label class="form-label">Nombre del titular</label>
+                    <input class="form-control"
+                           @bind="NombreTitular"
+                           placeholder="Nombre del titular de la cuenta" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Banco</label>
+                    <input class="form-control"
+                           @bind="Banco"
+                           placeholder="Nombre del banco" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">CLABE interbancaria</label>
+                    <input class="form-control"
+                           @bind="CLABE"
+                           maxlength="18"
+                           inputmode="numeric"
+                           placeholder="18 dígitos" />
+                    <small class="text-muted">
+                        Utiliza únicamente datos bancarios ficticios
+                        para las pruebas del proyecto.
+                    </small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Concepto del pago</label>
+                    <input class="form-control"
+                           @bind="Concepto" />
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           @bind="Activa" />
+                    <label class="form-check-label">
+                        Cuenta activa para recibir pagos
+                    </label>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Mensaje))
+                {
+                    <div class="alert @(EsError ? "alert-danger" : "alert-success")">
+                        @Mensaje
+                    </div>
+                }
+
+                <button class="btn btn-primary"
+                        @onclick="GuardarCuenta"
+                        disabled="@Guardando">
+                    @(Guardando ? "Guardando..." : "Guardar configuración")
+                </button>
+
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+
+    private CuentaReceptora? Cuenta;
+
+    private string NombreTitular = "";
+    private string Banco = "";
+    private string CLABE = "";
+    private string Concepto = "Pago de renta UniRent";
+
+    private bool Activa = true;
+    private bool Cargando = true;
+    private bool Guardando = false;
+    private bool EsError = false;
+
+    private string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Cargando = false;
+            return;
+        }
+
+        Cuenta = await Db.CuentasReceptoras.FirstOrDefaultAsync();
+
+        if (Cuenta != null)
+        {
+            NombreTitular = Cuenta.NombreTitular;
+            Banco = Cuenta.Banco;
+            CLABE = Cuenta.CLABE;
+            Concepto = Cuenta.Concepto;
+            Activa = Cuenta.Activa;
+        }
+
+        Cargando = false;
+    }
+
+    private async Task GuardarCuenta()
+    {
+        if (Sesion.UsuarioActual?.Rol != "Administrador")
+            return;
+
+        Mensaje = "";
+        EsError = false;
+
+        if (string.IsNullOrWhiteSpace(NombreTitular) ||
+            string.IsNullOrWhiteSpace(Banco) ||
+            string.IsNullOrWhiteSpace(CLABE) ||
+            string.IsNullOrWhiteSpace(Concepto))
+        {
+            Mensaje = "Completa todos los campos.";
+            EsError = true;
+            return;
+        }
+
+        if (CLABE.Length != 18 || !CLABE.All(char.IsDigit))
+        {
+            Mensaje = "La CLABE debe contener exactamente 18 dígitos.";
+            EsError = true;
+            return;
+        }
+
+        Guardando = true;
+
+        try
+        {
+            Cuenta = await Db.CuentasReceptoras.FirstOrDefaultAsync();
+
+            if (Cuenta == null)
+            {
+                Cuenta = new CuentaReceptora();
+                Db.CuentasReceptoras.Add(Cuenta);
+            }
+
+            Cuenta.NombreTitular = NombreTitular.Trim();
+            Cuenta.Banco = Banco.Trim();
+            Cuenta.CLABE = CLABE;
+            Cuenta.Concepto = Concepto.Trim();
+            Cuenta.Activa = Activa;
+
+            await Db.SaveChangesAsync();
+
+            Mensaje = "La cuenta receptora de UniRent se guardó correctamente.";
+        }
+        catch
+        {
+            Mensaje = "No fue posible guardar la configuración.";
+            EsError = true;
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+}

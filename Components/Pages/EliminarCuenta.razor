@@ -1,0 +1,206 @@
+@page "/eliminar-cuenta"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+@rendermode InteractiveServer
+
+<PageTitle>Eliminar cuenta - UniRent</PageTitle>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-6">
+
+            <div class="card shadow-sm">
+                <div class="card-body p-4">
+
+                    <h2 class="mb-3">Eliminar mi cuenta</h2>
+
+                    <p class="text-muted">
+                        Si decides continuar, tu cuenta de UniRent
+                        será desactivada. Ya no podrás iniciar sesión.
+                    </p>
+
+                    <div class="alert alert-warning">
+                        Tus registros anteriores de rentas, pagos y
+                        devoluciones se conservarán.
+                    </div>
+
+                    @if (Cargando)
+                    {
+                        <p>Verificando tu cuenta...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(Mensaje))
+                    {
+                        <div class="alert alert-info">
+                            @Mensaje
+                        </div>
+                    }
+
+                    @if (TienePendientes)
+                    {
+                        <div class="alert alert-danger">
+                            No puedes desactivar tu cuenta todavía.
+                            Primero debes resolver las rentas, pagos
+                            o devoluciones pendientes.
+                        </div>
+                    }
+                    else if (PuedeDesactivar && !Desactivada)
+                    {
+                        <div class="form-check my-4">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="confirmar"
+                                   @bind="Confirmacion" />
+
+                            <label class="form-check-label"
+                                   for="confirmar">
+                                Confirmo que deseo desactivar mi cuenta.
+                            </label>
+                        </div>
+
+                        <button class="btn btn-danger w-100"
+                                @onclick="DesactivarCuenta"
+                                disabled="@(!Confirmacion || Guardando)">
+                            @(Guardando ? "Procesando..." : "Desactivar mi cuenta")
+                        </button>
+                    }
+
+                    @if (Desactivada)
+                    {
+                        <div class="alert alert-success">
+                            Tu cuenta ha sido desactivada correctamente.
+                        </div>
+                    }
+
+                    <div class="text-center mt-3">
+                        <a href="/" class="text-decoration-none">
+                            Volver al inicio
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool Cargando = true;
+    private bool Guardando = false;
+    private bool Confirmacion = false;
+    private bool TienePendientes = false;
+    private bool PuedeDesactivar = false;
+    private bool Desactivada = false;
+
+    private string Mensaje = "";
+
+    private int UsuarioId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (Sesion.UsuarioActual.Rol != "Usuario")
+        {
+            Mensaje = "Esta opción solamente está disponible para cuentas de estudiante.";
+            Cargando = false;
+            return;
+        }
+
+        UsuarioId = Sesion.UsuarioActual.Id;
+
+        await VerificarPendientes();
+
+        Cargando = false;
+    }
+
+    private async Task VerificarPendientes()
+    {
+        bool rentasComoEstudiante = await Db.Rentas.AnyAsync(r =>
+            r.UsuarioId == UsuarioId &&
+            r.Estado != "Finalizada" &&
+            r.Estado != "Cancelada");
+
+        bool rentasComoPropietario = await Db.Rentas.AnyAsync(r =>
+            r.Producto != null &&
+            r.Producto.UsuarioId == UsuarioId &&
+            r.Estado != "Finalizada" &&
+            r.Estado != "Cancelada");
+
+        bool pagosPendientes = await Db.PagosPropietarios.AnyAsync(p =>
+            p.UsuarioId == UsuarioId &&
+            p.Estado == "Pendiente de pago");
+
+        bool devolucionesPendientes = await Db.DevolucionesDepositos.AnyAsync(d =>
+            d.UsuarioId == UsuarioId &&
+            (d.Estado == "Pendiente de devolución" ||
+             d.Estado == "En revisión"));
+
+        TienePendientes =
+            rentasComoEstudiante ||
+            rentasComoPropietario ||
+            pagosPendientes ||
+            devolucionesPendientes;
+
+        PuedeDesactivar = !TienePendientes;
+    }
+
+    private async Task DesactivarCuenta()
+    {
+        if (Guardando || !Confirmacion || !PuedeDesactivar)
+            return;
+
+        Guardando = true;
+        Mensaje = "";
+
+        try
+        {
+            await VerificarPendientes();
+
+            if (TienePendientes)
+            {
+                Mensaje = "Se encontraron movimientos pendientes. Resuélvelos antes de desactivar tu cuenta.";
+                return;
+            }
+
+            var usuario = await Db.Usuarios
+                .FirstOrDefaultAsync(u => u.Id == UsuarioId);
+
+            if (usuario == null || !usuario.Activa)
+            {
+                Mensaje = "No se encontró una cuenta activa.";
+                return;
+            }
+
+            usuario.Activa = false;
+
+            await Db.SaveChangesAsync();
+
+            Desactivada = true;
+
+            await Task.Delay(1000);
+
+            Sesion.CerrarSesion();
+            Navigation.NavigateTo("/login");
+        }
+        catch (Exception)
+        {
+            Mensaje = "Ocurrió un error al desactivar la cuenta. Intenta nuevamente.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+}

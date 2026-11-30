@@ -1,0 +1,539 @@
+@page "/pagos-propietarios"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Pagos a propietarios - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Pagos a propietarios</h2>
+
+    <p class="text-muted">
+        Control de ganancias, pagos pendientes y transferencias a propietarios.
+    </p>
+
+    @if (!Sesion.EstaLogueado ||
+         Sesion.UsuarioActual?.Rol != "Administrador")
+    {
+        <div class="alert alert-danger">
+            No tienes autorización para consultar esta información.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Cargando registros financieros...</p>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-3">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Total generado</p>
+                        <h4>@TotalGenerado.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Comisión UniRent</p>
+                        <h4 class="text-success">@TotalComision.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Pendiente para propietarios</p>
+                        <h4 class="text-warning">@TotalPendiente.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Registrado como pagado</p>
+                        <h4 class="text-primary">@TotalPagado.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+
+                <h5>Filtrar pagos</h5>
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Estado</label>
+
+                        <select class="form-select" @bind="FiltroEstado">
+                            <option value="Todos">Todos</option>
+                            <option value="Pendiente de pago">Pendiente de pago</option>
+                            <option value="Pagado">Pagado</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Buscar propietario</label>
+
+                        <input class="form-control"
+                               @bind="Busqueda"
+                               placeholder="Nombre o correo del propietario" />
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+
+        <h4 class="mb-3">Registro de pagos</h4>
+
+        @if (!PagosFiltrados.Any())
+        {
+            <div class="alert alert-info">
+                No hay pagos que coincidan con los filtros seleccionados.
+            </div>
+        }
+        else
+        {
+            @foreach (var pago in PagosFiltrados)
+            {
+                var cuentaActual = ObtenerCuentaActual(pago);
+
+                <div class="card shadow-sm mb-3" @key="pago.Id">
+
+                    <div class="card-header d-flex justify-content-between align-items-center">
+
+                        <strong>Pago #@pago.Id</strong>
+
+                        @if (pago.Estado == "Pagado")
+                        {
+                            <span class="badge bg-success">Pagado</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning text-dark">
+                                Pendiente de pago
+                            </span>
+                        }
+
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+
+                                <h6>Información del propietario</h6>
+
+                                <p class="mb-1">
+                                    <strong>Nombre:</strong>
+                                    @pago.Usuario?.Nombre
+                                    @pago.Usuario?.Apellidos
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Correo:</strong>
+                                    @pago.Usuario?.Correo
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Producto:</strong>
+                                    @pago.Renta?.Producto?.Nombre
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Renta:</strong>
+                                    #@pago.RentaId
+                                </p>
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <h6>Desglose financiero</h6>
+
+                                <p class="mb-1">
+                                    <strong>Precio de renta:</strong>
+                                    @pago.MontoRenta.ToString("C")
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Comisión UniRent (6 %):</strong>
+                                    @pago.ComisionUniRent.ToString("C")
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Pago al propietario (94 %):</strong>
+                                    <span class="text-success fw-bold">
+                                        @pago.MontoPropietario.ToString("C")
+                                    </span>
+                                </p>
+
+                            </div>
+
+                        </div>
+
+                        <hr />
+
+                        <h6>Programación del pago</h6>
+
+                        <p class="mb-1">
+                            <strong>Fecha de registro:</strong>
+                            @pago.FechaRegistro.ToString("dd/MM/yyyy HH:mm")
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Viernes programado:</strong>
+                            @pago.FechaProgramada.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <hr />
+
+                        <h6>Cuenta bancaria de destino</h6>
+
+                        @if (pago.Estado == "Pagado")
+                        {
+                            @if (!string.IsNullOrWhiteSpace(pago.CLABEDestino))
+                            {
+                                <p class="mb-1">
+                                    <strong>Titular:</strong>
+                                    @pago.NombreTitularDestino
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Banco:</strong>
+                                    @pago.BancoDestino
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>CLABE:</strong>
+                                    @pago.CLABEDestino
+                                </p>
+                            }
+                            else
+                            {
+                                <div class="alert alert-warning">
+                                    Este pago no tiene guardados los datos bancarios
+                                    utilizados en su registro histórico.
+                                </div>
+                            }
+                        }
+                        else if (cuentaActual == null)
+                        {
+                            <div class="alert alert-warning">
+                                El propietario no tiene una cuenta bancaria registrada.
+                            </div>
+                        }
+                        else if (cuentaActual.EstadoVerificacion != "Verificada")
+                        {
+                            <div class="alert alert-warning">
+                                La cuenta bancaria del propietario todavía no está verificada.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-success">
+                                <strong>Cuenta bancaria verificada</strong>
+
+                                <p class="mb-1 mt-2">
+                                    <strong>Titular:</strong>
+                                    @cuentaActual.NombreTitular
+                                </p>
+
+                                <p class="mb-1">
+                                    <strong>Banco:</strong>
+                                    @cuentaActual.Banco
+                                </p>
+
+                                <p class="mb-0">
+                                    <strong>CLABE:</strong>
+                                    @cuentaActual.CLABE
+                                </p>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(pago.ObservacionesAdministrativas))
+                        {
+                            <div class="alert alert-info mt-3 mb-0">
+                                <strong>Observaciones:</strong>
+                                @pago.ObservacionesAdministrativas
+                            </div>
+                        }
+
+                        @if (pago.Estado == "Pagado")
+                        {
+                            <hr />
+
+                            <h6>Registro del pago</h6>
+
+                            <p class="mb-1">
+                                <strong>Fecha registrada:</strong>
+                                @pago.FechaPago?.ToString("dd/MM/yyyy HH:mm")
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>Referencia:</strong>
+                                @pago.ReferenciaTransferencia
+                            </p>
+                        }
+                        else
+                        {
+                            <hr />
+
+                            <h6>Registrar transferencia realizada</h6>
+
+                            <p class="text-muted">
+                                Captura la referencia de la transferencia que ya
+                                realizaste al propietario.
+                            </p>
+
+                            <div class="mb-3">
+                                <label class="form-label">
+                                    Referencia de transferencia
+                                </label>
+
+                                <input class="form-control"
+                                       @bind="Referencias[pago.Id]"
+                                       maxlength="150"
+                                       placeholder="Escribe la referencia bancaria" />
+                            </div>
+
+                            <button class="btn btn-success"
+                                    disabled="@(Guardando ||
+                                        cuentaActual == null ||
+                                        cuentaActual.EstadoVerificacion != "Verificada" ||
+                                        string.IsNullOrWhiteSpace(cuentaActual.CLABE) ||
+                                        cuentaActual.CLABE.Length != 18)"
+                                    @onclick="() => RegistrarPago(pago.Id)">
+                                Registrar pago realizado
+                            </button>
+                        }
+
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Mensaje))
+    {
+        <div class="alert alert-info mt-3">
+            @Mensaje
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private List<PagoPropietario> Pagos = new();
+
+    private List<CuentaBancaria> CuentasActuales = new();
+
+    private Dictionary<int, string> Referencias = new();
+
+    private bool Cargando = true;
+
+    private bool Guardando = false;
+
+    private string Mensaje = "";
+
+    private string FiltroEstado = "Todos";
+
+    private string Busqueda = "";
+
+    private decimal TotalGenerado =>
+        Pagos.Sum(p => p.MontoRenta);
+
+    private decimal TotalComision =>
+        Pagos.Sum(p => p.ComisionUniRent);
+
+    private decimal TotalPendiente =>
+        Pagos
+            .Where(p => p.Estado == "Pendiente de pago")
+            .Sum(p => p.MontoPropietario);
+
+    private decimal TotalPagado =>
+        Pagos
+            .Where(p => p.Estado == "Pagado")
+            .Sum(p => p.MontoPropietario);
+
+    private IEnumerable<PagoPropietario> PagosFiltrados =>
+        Pagos.Where(p =>
+            (FiltroEstado == "Todos" || p.Estado == FiltroEstado) &&
+            (
+                string.IsNullOrWhiteSpace(Busqueda) ||
+                (p.Usuario?.Nombre ?? "")
+                    .Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+                (p.Usuario?.Apellidos ?? "")
+                    .Contains(Busqueda, StringComparison.OrdinalIgnoreCase) ||
+                (p.Usuario?.Correo ?? "")
+                    .Contains(Busqueda, StringComparison.OrdinalIgnoreCase)
+            ));
+
+    private CuentaBancaria? ObtenerCuentaActual(PagoPropietario pago)
+    {
+        return CuentasActuales.FirstOrDefault(
+            c => c.UsuarioId == pago.UsuarioId);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Cargando = false;
+            return;
+        }
+
+        await CargarPagos();
+    }
+
+    private async Task CargarPagos()
+    {
+        Cargando = true;
+
+        Pagos = await Db.PagosPropietarios
+            .AsNoTracking()
+            .Include(p => p.Usuario)
+            .Include(p => p.Renta)
+                .ThenInclude(r => r!.Producto)
+            .OrderBy(p => p.FechaProgramada)
+            .ThenBy(p => p.FechaRegistro)
+            .ToListAsync();
+
+        var usuariosIds = Pagos
+            .Where(p => p.Estado == "Pendiente de pago")
+            .Select(p => p.UsuarioId)
+            .Distinct()
+            .ToList();
+
+        CuentasActuales = await Db.CuentasBancarias
+            .AsNoTracking()
+            .Where(c => usuariosIds.Contains(c.UsuarioId))
+            .ToListAsync();
+
+        foreach (var pago in Pagos)
+        {
+            if (!Referencias.ContainsKey(pago.Id))
+            {
+                Referencias[pago.Id] = "";
+            }
+        }
+
+        Cargando = false;
+    }
+
+    private async Task RegistrarPago(int pagoId)
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Mensaje = "No tienes autorización para realizar esta operación.";
+            return;
+        }
+
+        if (Guardando)
+            return;
+
+        string referencia = Referencias.GetValueOrDefault(pagoId, "").Trim();
+
+        if (string.IsNullOrWhiteSpace(referencia))
+        {
+            Mensaje = "Debes capturar la referencia de la transferencia.";
+            return;
+        }
+
+        Guardando = true;
+        Mensaje = "";
+
+        try
+        {
+            var pago = await Db.PagosPropietarios
+                .FirstOrDefaultAsync(p => p.Id == pagoId);
+
+            if (pago == null)
+            {
+                Mensaje = "No se encontró el registro del pago.";
+                return;
+            }
+
+            if (pago.Estado == "Pagado")
+            {
+                Mensaje = "Este pago ya fue registrado como pagado.";
+                return;
+            }
+
+            if (pago.Estado != "Pendiente de pago")
+            {
+                Mensaje = "El estado de este registro no permite realizar esta operación.";
+                return;
+            }
+
+            var cuenta = await Db.CuentasBancarias
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.UsuarioId == pago.UsuarioId);
+
+            if (cuenta == null)
+            {
+                Mensaje = "El propietario todavía no tiene una cuenta bancaria registrada.";
+                return;
+            }
+
+            if (cuenta.EstadoVerificacion != "Verificada")
+            {
+                Mensaje = "No puedes registrar el pago porque la cuenta bancaria del propietario no está verificada.";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(cuenta.CLABE) ||
+                cuenta.CLABE.Length != 18)
+            {
+                Mensaje = "La cuenta bancaria registrada no tiene una CLABE válida.";
+                return;
+            }
+
+            pago.NombreTitularDestino = cuenta.NombreTitular;
+            pago.BancoDestino = cuenta.Banco;
+            pago.CLABEDestino = cuenta.CLABE;
+
+            pago.Estado = "Pagado";
+            pago.FechaPago = DateTime.Now;
+            pago.ReferenciaTransferencia = referencia;
+
+            await Db.SaveChangesAsync();
+
+            Referencias[pagoId] = "";
+
+            Mensaje = "El pago quedó registrado correctamente.";
+
+            await CargarPagos();
+        }
+        catch (Exception ex)
+        {
+            Mensaje = "Ocurrió un error al registrar el pago: " + ex.Message;
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+}

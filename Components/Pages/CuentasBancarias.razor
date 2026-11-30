@@ -1,0 +1,322 @@
+@page "/verificar-cuentas-bancarias"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Verificar cuentas bancarias - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Verificar cuentas bancarias</h2>
+
+    <p class="text-muted">
+        Revisión de las cuentas registradas por los propietarios
+        para recibir sus ganancias.
+    </p>
+
+    @if (!Sesion.EstaLogueado ||
+         Sesion.UsuarioActual?.Rol != "Administrador")
+    {
+        <div class="alert alert-danger">
+            No tienes autorización para consultar esta información.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Consultando cuentas bancarias...</p>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Total de cuentas</p>
+                        <h4>@Cuentas.Count</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Pendientes</p>
+                        <h4 class="text-warning">
+                            @Cuentas.Count(c => c.EstadoVerificacion == "Pendiente")
+                        </h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Verificadas</p>
+                        <h4 class="text-success">
+                            @Cuentas.Count(c => c.EstadoVerificacion == "Verificada")
+                        </h4>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+
+                <h5>Filtrar cuentas</h5>
+
+                <select class="form-select"
+                        @bind="FiltroEstado">
+                    <option value="Todas">Todas</option>
+                    <option value="Pendiente">Pendientes</option>
+                    <option value="Verificada">Verificadas</option>
+                    <option value="Rechazada">Rechazadas</option>
+                </select>
+
+            </div>
+        </div>
+
+        <h4 class="mb-3">Cuentas registradas</h4>
+
+        @if (!CuentasFiltradas.Any())
+        {
+            <div class="alert alert-info">
+                No hay cuentas bancarias para mostrar.
+            </div>
+        }
+        else
+        {
+            @foreach (var cuenta in CuentasFiltradas)
+            {
+                <div class="card shadow-sm mb-3" @key="cuenta.Id">
+
+                    <div class="card-header d-flex justify-content-between align-items-center">
+
+                        <strong>Cuenta #@cuenta.Id</strong>
+
+                        @if (cuenta.EstadoVerificacion == "Verificada")
+                        {
+                            <span class="badge bg-success">Verificada</span>
+                        }
+                        else if (cuenta.EstadoVerificacion == "Rechazada")
+                        {
+                            <span class="badge bg-danger">Rechazada</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning text-dark">Pendiente</span>
+                        }
+
+                    </div>
+
+                    <div class="card-body">
+
+                        <h6>Información del propietario</h6>
+
+                        <p class="mb-1">
+                            <strong>Nombre:</strong>
+                            @cuenta.Usuario?.Nombre
+                            @cuenta.Usuario?.Apellidos
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Correo:</strong>
+                            @cuenta.Usuario?.Correo
+                        </p>
+
+                        <hr />
+
+                        <h6>Datos bancarios registrados</h6>
+
+                        <p class="mb-1">
+                            <strong>Titular:</strong>
+                            @cuenta.NombreTitular
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Banco:</strong>
+                            @cuenta.Banco
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>CLABE:</strong>
+                            @cuenta.CLABE
+                        </p>
+
+                        <p class="mb-3">
+                            <strong>Fecha de registro:</strong>
+                            @cuenta.FechaRegistro.ToString("dd/MM/yyyy HH:mm")
+                        </p>
+
+                        @if (cuenta.EstadoVerificacion == "Pendiente")
+                        {
+                            <div class="alert alert-warning">
+                                Esta cuenta necesita revisión administrativa.
+                            </div>
+
+                            <div class="d-flex gap-2 flex-wrap">
+
+                                <button class="btn btn-success"
+                                        disabled="@Guardando"
+                                        @onclick="@(() => CambiarEstado(cuenta.Id, "Verificada"))">
+                                    Verificar cuenta
+                                </button>
+
+                                <button class="btn btn-danger"
+                                        disabled="@Guardando"
+                                        @onclick="@(() => CambiarEstado(cuenta.Id, "Rechazada"))">
+                                    Rechazar cuenta
+                                </button>
+
+                            </div>
+                        }
+                        else if (cuenta.EstadoVerificacion == "Verificada")
+                        {
+                            <div class="alert alert-success mb-0">
+                                Esta cuenta ya está verificada y puede utilizarse
+                                para registrar pagos al propietario.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-danger mb-0">
+                                Esta cuenta fue rechazada. El propietario deberá
+                                corregir sus datos y volver a registrarlos.
+                            </div>
+                        }
+
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Mensaje))
+    {
+        <div class="alert alert-info mt-3">
+            @Mensaje
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private List<CuentaBancaria> Cuentas = new();
+
+    private bool Cargando = true;
+    private bool Guardando = false;
+
+    private string FiltroEstado = "Todas";
+    private string Mensaje = "";
+
+    private IEnumerable<CuentaBancaria> CuentasFiltradas =>
+        Cuentas.Where(c =>
+            FiltroEstado == "Todas" ||
+            c.EstadoVerificacion == FiltroEstado);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Cargando = false;
+            return;
+        }
+
+        await CargarCuentas();
+    }
+
+    private async Task CargarCuentas()
+    {
+        Cargando = true;
+
+        Cuentas = await Db.CuentasBancarias
+            .AsNoTracking()
+            .Include(c => c.Usuario)
+            .OrderBy(c => c.EstadoVerificacion == "Pendiente" ? 0 : 1)
+            .ThenBy(c => c.FechaRegistro)
+            .ToListAsync();
+
+        Cargando = false;
+    }
+
+    private async Task CambiarEstado(int cuentaId, string nuevoEstado)
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Mensaje = "No tienes autorización para realizar esta operación.";
+            return;
+        }
+
+        if (Guardando)
+            return;
+
+        if (nuevoEstado != "Verificada" && nuevoEstado != "Rechazada")
+        {
+            Mensaje = "El estado solicitado no es válido.";
+            return;
+        }
+
+        Guardando = true;
+        Mensaje = "";
+
+        try
+        {
+            var cuenta = await Db.CuentasBancarias
+                .FirstOrDefaultAsync(c => c.Id == cuentaId);
+
+            if (cuenta == null)
+            {
+                Mensaje = "No se encontró la cuenta bancaria.";
+                return;
+            }
+
+            if (cuenta.EstadoVerificacion != "Pendiente")
+            {
+                Mensaje = "Esta cuenta ya fue revisada.";
+                return;
+            }
+
+            if (nuevoEstado == "Verificada")
+            {
+                if (string.IsNullOrWhiteSpace(cuenta.NombreTitular) ||
+                    string.IsNullOrWhiteSpace(cuenta.Banco) ||
+                    string.IsNullOrWhiteSpace(cuenta.CLABE) ||
+                    cuenta.CLABE.Length != 18 ||
+                    !cuenta.CLABE.All(char.IsDigit))
+                {
+                    Mensaje = "Los datos de la cuenta están incompletos o tienen un formato incorrecto.";
+                    return;
+                }
+            }
+
+            cuenta.EstadoVerificacion = nuevoEstado;
+
+            await Db.SaveChangesAsync();
+
+            Mensaje = nuevoEstado == "Verificada"
+                ? "La cuenta bancaria fue verificada correctamente."
+                : "La cuenta bancaria fue rechazada.";
+
+            await CargarCuentas();
+        }
+        catch
+        {
+            Mensaje = "Ocurrió un error al actualizar el estado de la cuenta.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+}

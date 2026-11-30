@@ -1,0 +1,570 @@
+@page "/administrar-rentas"
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Administrar rentas - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Administrar rentas</h2>
+
+    <p class="text-muted">
+        Consulta las rentas de tus productos y registra las entregas y devoluciones.
+    </p>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para administrar tus rentas.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Cargando rentas...</p>
+    }
+    else if (!Rentas.Any())
+    {
+        <div class="alert alert-info">
+            No tienes rentas que administrar por el momento.
+        </div>
+    }
+    else
+    {
+        @foreach (var renta in Rentas)
+        {
+            <div class="card shadow-sm mb-3" @key="renta.Id">
+                <div class="card-body">
+
+                    <h5 class="card-title">
+                        @renta.Producto?.Nombre
+                    </h5>
+
+                    <p class="mb-1">
+                        <strong>Rentador:</strong>
+                        @renta.Usuario?.Nombre
+                        @renta.Usuario?.Apellidos
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Correo:</strong>
+                        @renta.Usuario?.Correo
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Fecha de inicio:</strong>
+                        @renta.FechaInicio.ToString("dd/MM/yyyy")
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Fecha de devolución acordada:</strong>
+                        @renta.FechaFin.ToString("dd/MM/yyyy")
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Estado de la renta:</strong>
+                        @renta.Estado
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Estado del pago:</strong>
+                        @renta.EstadoPago
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Estado de entrega:</strong>
+                        @renta.EstadoEntrega
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Estado de devolución:</strong>
+                        @renta.EstadoDevolucion
+                    </p>
+
+                    <p class="mb-3">
+                        <strong>Depósito de garantía:</strong>
+                        @renta.DepositoGarantia.ToString("C")
+                    </p>
+
+                    @if (renta.Estado == "Aceptada"
+                        && renta.EstadoEntrega == "Pendiente")
+                    {
+                        @if (renta.EstadoPago == "Confirmado")
+                        {
+                            <button class="btn btn-primary"
+                                    @onclick="() => RegistrarEntrega(renta)">
+                                Registrar entrega
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning mb-0">
+                                La entrega estará disponible cuando el pago
+                                haya sido confirmado.
+                            </div>
+                        }
+                    }
+                    else if (renta.EstadoEntrega == "Entregado"
+                        && renta.EstadoDevolucion == "Pendiente")
+                    {
+                        <div class="alert alert-success">
+                            Producto entregado el
+                            @renta.FechaEntregaReal?.ToString("dd/MM/yyyy HH:mm").
+                        </div>
+
+                        <button class="btn btn-primary"
+                                @onclick="() => RegistrarDevolucion(renta)">
+                            Registrar devolución
+                        </button>
+                    }
+                    else if (renta.EstadoDevolucion == "Recibido"
+                        && renta.EstadoDeposito == "Pendiente de revisión")
+                    {
+                        <div class="alert alert-info">
+                            Producto recibido el
+                            @renta.FechaDevolucionReal?.ToString("dd/MM/yyyy HH:mm").
+                            Pendiente de revisar el depósito.
+                        </div>
+
+                        <button class="btn btn-primary"
+                                @onclick="() => AbrirRevision(renta)">
+                            Revisar producto y depósito
+                        </button>
+                    }
+                    else if (renta.Estado == "Finalizada")
+                    {
+                        <div class="alert alert-success">
+                            Renta finalizada.
+                        </div>
+
+                        <p class="mb-1">
+                            <strong>Depósito devuelto:</strong>
+                            @renta.MontoDevueltoDeposito.ToString("C")
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Depósito retenido:</strong>
+                            @renta.MontoRetenidoDeposito.ToString("C")
+                        </p>
+
+                        @if (!string.IsNullOrWhiteSpace(renta.ObservacionesDevolucion))
+                        {
+                            <p class="mb-0">
+                                <strong>Observaciones:</strong>
+                                @renta.ObservacionesDevolucion
+                            </p>
+                        }
+                    }
+
+                    @if (RentaEnRevisionId == renta.Id)
+                    {
+                        <hr />
+
+                        <h5>Revisión del producto y depósito</h5>
+
+                        <p>
+                            Depósito original:
+                            <strong>@renta.DepositoGarantia.ToString("C")</strong>
+                        </p>
+
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Monto que se devolverá
+                            </label>
+
+                            <InputNumber class="form-control"
+                                         @bind-Value="MontoDevuelto" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Monto que se retendrá
+                            </label>
+
+                            <InputNumber class="form-control"
+                                         @bind-Value="MontoRetenido" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Motivo de la retención u observaciones
+                            </label>
+
+                            <InputTextArea class="form-control"
+                                           rows="3"
+                                           @bind-Value="Observaciones" />
+                        </div>
+
+                        <div class="alert alert-secondary">
+                            Total registrado:
+                            <strong>
+                                @((MontoDevuelto + MontoRetenido).ToString("C"))
+                            </strong>
+                        </div>
+
+                        <button class="btn btn-success me-2"
+                                @onclick="() => FinalizarRevision(renta)">
+                            Finalizar revisión
+                        </button>
+
+                        <button class="btn btn-secondary"
+                                @onclick="CancelarRevision">
+                            Cancelar
+                        </button>
+                    }
+
+                </div>
+            </div>
+        }
+    }
+
+    @if (!string.IsNullOrEmpty(Mensaje))
+    {
+        <div class="alert alert-info mt-3">
+            @Mensaje
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private List<Renta> Rentas = new();
+
+    private bool Cargando = true;
+
+    private string Mensaje = "";
+
+    private int? RentaEnRevisionId;
+
+    private decimal MontoDevuelto;
+
+    private decimal MontoRetenido;
+
+    private string Observaciones = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarRentas();
+    }
+
+    private async Task CargarRentas()
+    {
+        Cargando = true;
+
+        if (Sesion.UsuarioActual == null)
+        {
+            Rentas.Clear();
+            Cargando = false;
+            return;
+        }
+
+        int usuarioId = Sesion.UsuarioActual.Id;
+
+        Rentas = await Db.Rentas
+            .Include(r => r.Producto)
+            .Include(r => r.Usuario)
+            .Where(r =>
+                r.Producto != null &&
+                r.Producto.UsuarioId == usuarioId &&
+                (
+                    r.Estado == "Aceptada" ||
+                    r.Estado == "En curso" ||
+                    r.Estado == "Pendiente de revisión" ||
+                    r.Estado == "Finalizada"
+                ))
+            .OrderBy(r => r.FechaInicio)
+            .ToListAsync();
+
+        bool huboCambios = false;
+
+        foreach (var renta in Rentas)
+        {
+            if (string.IsNullOrWhiteSpace(renta.EstadoEntrega))
+            {
+                renta.EstadoEntrega = "Pendiente";
+                huboCambios = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(renta.EstadoDevolucion))
+            {
+                renta.EstadoDevolucion = "Pendiente";
+                huboCambios = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(renta.EstadoDeposito))
+            {
+                renta.EstadoDeposito = "Pendiente de revisión";
+                huboCambios = true;
+            }
+        }
+
+        if (huboCambios)
+        {
+            await Db.SaveChangesAsync();
+        }
+
+        Cargando = false;
+    }
+
+    private async Task RegistrarEntrega(Renta renta)
+    {
+        if (Sesion.UsuarioActual == null ||
+            renta.Producto?.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            Mensaje = "No tienes permiso para realizar esta operación.";
+            return;
+        }
+
+        if (renta.Estado != "Aceptada" ||
+            renta.EstadoPago != "Confirmado" ||
+            renta.EstadoEntrega != "Pendiente")
+        {
+            Mensaje = "No se puede registrar la entrega en este momento.";
+            return;
+        }
+
+        renta.EstadoEntrega = "Entregado";
+        renta.FechaEntregaReal = DateTime.Now;
+        renta.Estado = "En curso";
+
+        await Db.SaveChangesAsync();
+
+        Mensaje = "La entrega del producto quedó registrada.";
+
+        await CargarRentas();
+    }
+
+    private async Task RegistrarDevolucion(Renta renta)
+    {
+        if (Sesion.UsuarioActual == null ||
+            renta.Producto?.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            Mensaje = "No tienes permiso para realizar esta operación.";
+            return;
+        }
+
+        if (renta.EstadoEntrega != "Entregado" ||
+            renta.EstadoDevolucion != "Pendiente")
+        {
+            Mensaje = "No se puede registrar la devolución en este momento.";
+            return;
+        }
+
+        renta.EstadoDevolucion = "Recibido";
+        renta.FechaDevolucionReal = DateTime.Now;
+        renta.Estado = "Pendiente de revisión";
+
+        await Db.SaveChangesAsync();
+
+        Mensaje = "La devolución quedó registrada. Falta revisar el depósito.";
+
+        await CargarRentas();
+    }
+
+    private void AbrirRevision(Renta renta)
+    {
+        if (Sesion.UsuarioActual == null ||
+            renta.Producto?.UsuarioId != Sesion.UsuarioActual.Id ||
+            renta.EstadoDevolucion != "Recibido" ||
+            renta.EstadoDeposito != "Pendiente de revisión")
+        {
+            Mensaje = "No puedes revisar esta renta.";
+            return;
+        }
+
+        RentaEnRevisionId = renta.Id;
+
+        MontoDevuelto = renta.DepositoGarantia;
+        MontoRetenido = 0;
+        Observaciones = "";
+
+        Mensaje = "";
+    }
+
+    private void CancelarRevision()
+    {
+        RentaEnRevisionId = null;
+
+        MontoDevuelto = 0;
+        MontoRetenido = 0;
+        Observaciones = "";
+    }
+
+    private DateTime ObtenerProximoViernes(DateTime fecha)
+    {
+        int diasRestantes =
+            ((int)DayOfWeek.Friday - (int)fecha.DayOfWeek + 7) % 7;
+
+        if (diasRestantes == 0)
+        {
+            diasRestantes = 7;
+        }
+
+        return fecha.Date.AddDays(diasRestantes);
+    }
+
+    private async Task FinalizarRevision(Renta renta)
+    {
+        if (Sesion.UsuarioActual == null ||
+            renta.Producto?.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            Mensaje = "No tienes permiso para realizar esta operación.";
+            return;
+        }
+
+        if (RentaEnRevisionId != renta.Id ||
+            renta.EstadoDevolucion != "Recibido" ||
+            renta.EstadoDeposito != "Pendiente de revisión")
+        {
+            Mensaje = "Esta renta ya no se encuentra disponible para revisión.";
+            return;
+        }
+
+        if (renta.EstadoPago != "Confirmado")
+        {
+            Mensaje = "No se pueden registrar ganancias porque el pago de la renta no está confirmado.";
+            return;
+        }
+
+        if (renta.Producto?.UsuarioId == null)
+        {
+            Mensaje = "No se encontró al propietario del producto.";
+            return;
+        }
+
+        if (MontoDevuelto < 0 || MontoRetenido < 0)
+        {
+            Mensaje = "Los montos no pueden ser negativos.";
+            return;
+        }
+
+        if (MontoDevuelto + MontoRetenido != renta.DepositoGarantia)
+        {
+            Mensaje = "La suma de la devolución y la retención debe coincidir con el depósito original.";
+            return;
+        }
+
+        if (MontoRetenido > 0 &&
+            string.IsNullOrWhiteSpace(Observaciones))
+        {
+            Mensaje = "Debes explicar el motivo de la retención.";
+            return;
+        }
+
+        bool yaTieneGanancia = await Db.PagosPropietarios
+            .AnyAsync(p => p.RentaId == renta.Id);
+
+        bool yaTieneDevolucion = await Db.DevolucionesDepositos
+            .AnyAsync(d => d.RentaId == renta.Id);
+
+        if (yaTieneGanancia || yaTieneDevolucion)
+        {
+            Mensaje = "Esta renta ya tiene registros financieros. No se generaron registros duplicados.";
+            return;
+        }
+
+        int propietarioId = renta.Producto.UsuarioId.Value;
+
+        decimal montoRenta = renta.PrecioRenta;
+        decimal comision = Math.Round(montoRenta * 0.06m, 2);
+        decimal montoPropietario = montoRenta - comision;
+
+        var cuentaPropietario = await Db.CuentasBancarias
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.UsuarioId == propietarioId);
+
+        string observacionPago = "";
+
+        if (cuentaPropietario == null)
+        {
+            observacionPago = "El propietario no tiene una cuenta bancaria registrada.";
+        }
+        else if (cuentaPropietario.EstadoVerificacion != "Verificada")
+        {
+            observacionPago = "La cuenta bancaria del propietario está pendiente de verificación.";
+        }
+
+        await using var transaccion =
+            await Db.Database.BeginTransactionAsync();
+
+        try
+        {
+            var pagoPropietario = new PagoPropietario
+            {
+                RentaId = renta.Id,
+                UsuarioId = propietarioId,
+                MontoRenta = montoRenta,
+                ComisionUniRent = comision,
+                MontoPropietario = montoPropietario,
+                Estado = "Pendiente de pago",
+                FechaRegistro = DateTime.Now,
+                FechaProgramada = ObtenerProximoViernes(DateTime.Now),
+
+                NombreTitularDestino = cuentaPropietario?.NombreTitular ?? "",
+                BancoDestino = cuentaPropietario?.Banco ?? "",
+                CLABEDestino = cuentaPropietario?.CLABE ?? "",
+
+                ObservacionesAdministrativas = observacionPago
+            };
+
+            var devolucionDeposito = new DevolucionDeposito
+            {
+                RentaId = renta.Id,
+                UsuarioId = renta.UsuarioId,
+                MontoOriginal = renta.DepositoGarantia,
+                MontoDevuelto = MontoDevuelto,
+                MontoRetenido = MontoRetenido,
+                MotivoRetencion = MontoRetenido > 0
+                    ? Observaciones.Trim()
+                    : "",
+                Estado = MontoDevuelto > 0
+                    ? "Pendiente de devolución"
+                    : "Sin devolución",
+                FechaRegistro = DateTime.Now
+            };
+
+            renta.MontoDevueltoDeposito = MontoDevuelto;
+            renta.MontoRetenidoDeposito = MontoRetenido;
+            renta.ObservacionesDevolucion = Observaciones.Trim();
+            renta.FechaRevisionDeposito = DateTime.Now;
+
+            renta.EstadoDeposito = MontoRetenido > 0
+                ? "Retención registrada"
+                : "Devolución registrada";
+
+            renta.EstadoDevolucion = "Revisado";
+            renta.Estado = "Finalizada";
+
+            Db.PagosPropietarios.Add(pagoPropietario);
+            Db.DevolucionesDepositos.Add(devolucionDeposito);
+
+            await Db.SaveChangesAsync();
+            await transaccion.CommitAsync();
+
+            RentaEnRevisionId = null;
+
+            Mensaje = "La renta fue finalizada y se registró el pago del propietario con su fecha programada.";
+
+            if (!string.IsNullOrWhiteSpace(observacionPago))
+            {
+                Mensaje += " Atención: " + observacionPago;
+            }
+
+            await CargarRentas();
+        }
+        catch
+        {
+            await transaccion.RollbackAsync();
+
+            Mensaje = "Ocurrió un error al registrar los movimientos financieros. No se confirmó la operación.";
+        }
+    }
+}

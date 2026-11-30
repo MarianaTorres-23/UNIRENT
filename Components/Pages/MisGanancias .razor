@@ -1,0 +1,211 @@
+@page "/mis-ganancias"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Mis ganancias - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Mis ganancias</h2>
+
+    <p class="text-muted">
+        Consulta los ingresos generados por las rentas de tus productos.
+    </p>
+
+    @if (!Sesion.EstaLogueado || Sesion.UsuarioActual == null)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para consultar tus ganancias.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Cargando ganancias...</p>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Total generado</p>
+                        <h3>@TotalGenerado.ToString("C")</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Comisión UniRent (6 %)</p>
+                        <h3>@TotalComision.ToString("C")</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Mi ganancia neta (94 %)</p>
+                        <h3 class="text-success">@TotalNeto.ToString("C")</h3>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Pendiente de pago</p>
+                        <h4>@TotalPendiente.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Ya pagado</p>
+                        <h4 class="text-success">@TotalPagado.ToString("C")</h4>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <h4 class="mb-3">Detalle de mis ganancias</h4>
+
+        @if (!Pagos.Any())
+        {
+            <div class="alert alert-info">
+                Todavía no tienes ganancias registradas.
+                Tus ganancias aparecerán cuando finalice una renta.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Producto</th>
+                            <th>Fecha de registro</th>
+                            <th>Precio de renta</th>
+                            <th>Comisión (6 %)</th>
+                            <th>Mi ganancia (94 %)</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var pago in Pagos)
+                        {
+                            <tr>
+                                <td>@pago.Renta?.Producto?.Nombre</td>
+
+                                <td>
+                                    @pago.FechaRegistro.ToString("dd/MM/yyyy")
+                                </td>
+
+                                <td>
+                                    @pago.MontoRenta.ToString("C")
+                                </td>
+
+                                <td>
+                                    @pago.ComisionUniRent.ToString("C")
+                                </td>
+
+                                <td class="text-success fw-bold">
+                                    @pago.MontoPropietario.ToString("C")
+                                </td>
+
+                                <td>
+                                    @if (pago.Estado == "Pagado")
+                                    {
+                                        <span class="badge bg-success">
+                                            Pagado
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">
+                                            Pendiente de pago
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+
+                </table>
+            </div>
+        }
+    }
+
+</div>
+
+@code {
+
+    private List<PagoPropietario> Pagos = new();
+
+    private bool Cargando = true;
+
+    private decimal TotalGenerado =>
+        Pagos.Sum(p => p.MontoRenta);
+
+    private decimal TotalComision =>
+        Pagos.Sum(p => p.ComisionUniRent);
+
+    private decimal TotalNeto =>
+        Pagos.Sum(p => p.MontoPropietario);
+
+    private decimal TotalPendiente =>
+        Pagos
+            .Where(p => p.Estado == "Pendiente de pago")
+            .Sum(p => p.MontoPropietario);
+
+    private decimal TotalPagado =>
+        Pagos
+            .Where(p => p.Estado == "Pagado")
+            .Sum(p => p.MontoPropietario);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarGanancias();
+    }
+
+    private async Task CargarGanancias()
+    {
+        Cargando = true;
+
+        if (Sesion.UsuarioActual == null)
+        {
+            Pagos.Clear();
+            Cargando = false;
+            return;
+        }
+
+        int usuarioId = Sesion.UsuarioActual.Id;
+
+        Pagos = await Db.PagosPropietarios
+            .Where(p => p.UsuarioId == usuarioId)
+            .Include(p => p.Renta)
+                .ThenInclude(r => r!.Producto)
+            .OrderByDescending(p => p.FechaRegistro)
+            .ToListAsync();
+
+        Cargando = false;
+    }
+}

@@ -1,0 +1,247 @@
+@page "/mis-devoluciones"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Mis devoluciones - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Mis devoluciones de depósitos</h2>
+
+    <p class="text-muted">
+        Consulta el estado de los depósitos de garantía de tus rentas.
+    </p>
+
+    @if (!Sesion.EstaLogueado || Sesion.UsuarioActual == null)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para consultar tus devoluciones.
+        </div>
+    }
+    else if (Cargando)
+    {
+        <p>Cargando devoluciones...</p>
+    }
+    else if (!Devoluciones.Any())
+    {
+        <div class="alert alert-info">
+            No tienes devoluciones de depósitos registradas.
+        </div>
+    }
+    else
+    {
+        @foreach (var devolucion in Devoluciones)
+        {
+            <div class="card shadow-sm mb-3" @key="devolucion.Id">
+
+                <div class="card-body">
+
+                    <h5 class="card-title">
+                        @devolucion.Renta?.Producto?.Nombre
+                    </h5>
+
+                    <p class="mb-1">
+                        <strong>Fecha de registro:</strong>
+                        @devolucion.FechaRegistro.ToString("dd/MM/yyyy")
+                    </p>
+
+                    <hr />
+
+                    <p class="mb-1">
+                        <strong>Depósito original:</strong>
+                        @devolucion.MontoOriginal.ToString("C")
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Monto que se devolverá:</strong>
+                        <span class="text-success fw-bold">
+                            @devolucion.MontoDevuelto.ToString("C")
+                        </span>
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Monto retenido:</strong>
+                        @devolucion.MontoRetenido.ToString("C")
+                    </p>
+
+                    @if (devolucion.MontoRetenido > 0)
+                    {
+                        <p class="mb-3">
+                            <strong>Motivo de la retención:</strong>
+                            @devolucion.MotivoRetencion
+                        </p>
+                    }
+
+                    <p class="mb-2">
+                        <strong>Estado de la devolución:</strong>
+                        @devolucion.Estado
+                    </p>
+
+                    <p class="mb-2">
+                        <strong>Confirmación del estudiante:</strong>
+                        @devolucion.EstadoConfirmacionEstudiante
+                    </p>
+
+                    @if (devolucion.MontoDevuelto > 0 &&
+                        devolucion.Estado == "Pendiente de devolución")
+                    {
+                        <div class="alert alert-warning">
+                            Tu devolución está pendiente. Todavía no se ha
+                            registrado como realizada.
+                        </div>
+                    }
+                    else if (devolucion.MontoDevuelto > 0 &&
+                        devolucion.Estado == "En revisión")
+                    {
+                        <div class="alert alert-warning">
+                            Tu reporte fue recibido. El administrador está
+                            revisando el estado de la transferencia.
+                            No se realizará otra devolución hasta aclarar
+                            el movimiento anterior.
+                        </div>
+                    }
+                    else if (devolucion.MontoDevuelto > 0 &&
+                        devolucion.EstadoConfirmacionEstudiante == "Recibida")
+                    {
+                        <div class="alert alert-success">
+                            Has confirmado que recibiste tu devolución.
+                            Fecha:
+                            @devolucion.FechaConfirmacionEstudiante?.ToString("dd/MM/yyyy HH:mm")
+                        </div>
+                    }
+
+                    @if (devolucion.MontoDevuelto > 0 &&
+                        devolucion.Estado == "Devuelta" &&
+                        devolucion.EstadoConfirmacionEstudiante == "Pendiente")
+                    {
+                        <div class="alert alert-info">
+                            Se registró la devolución. Confirma si recibiste
+                            el dinero o reporta si todavía no lo recibes.
+                        </div>
+
+                        <button class="btn btn-success me-2 mb-2"
+                                @onclick="() => ConfirmarRecepcion(devolucion)">
+                            Confirmar que recibí mi devolución
+                        </button>
+
+                        <button class="btn btn-outline-danger mb-2"
+                                @onclick="() => ReportarNoRecibida(devolucion)">
+                            No he recibido mi devolución
+                        </button>
+                    }
+
+                </div>
+            </div>
+        }
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Mensaje))
+    {
+        <div class="alert alert-info mt-3">
+            @Mensaje
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private List<DevolucionDeposito> Devoluciones = new();
+
+    private bool Cargando = true;
+
+    private string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDevoluciones();
+    }
+
+    private async Task CargarDevoluciones()
+    {
+        Cargando = true;
+
+        if (Sesion.UsuarioActual == null)
+        {
+            Devoluciones.Clear();
+            Cargando = false;
+            return;
+        }
+
+        int usuarioId = Sesion.UsuarioActual.Id;
+
+        Devoluciones = await Db.DevolucionesDepositos
+            .Where(d => d.UsuarioId == usuarioId)
+            .Include(d => d.Renta)
+                .ThenInclude(r => r!.Producto)
+            .OrderByDescending(d => d.FechaRegistro)
+            .ToListAsync();
+
+        Cargando = false;
+    }
+
+    private async Task ConfirmarRecepcion(DevolucionDeposito devolucion)
+    {
+        if (Sesion.UsuarioActual == null ||
+            devolucion.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            Mensaje = "No tienes permiso para realizar esta operación.";
+            return;
+        }
+
+        if (devolucion.Estado != "Devuelta" ||
+            devolucion.EstadoConfirmacionEstudiante != "Pendiente" ||
+            devolucion.MontoDevuelto <= 0)
+        {
+            Mensaje = "Esta devolución no está disponible para confirmación.";
+            return;
+        }
+
+        devolucion.EstadoConfirmacionEstudiante = "Recibida";
+        devolucion.FechaConfirmacionEstudiante = DateTime.Now;
+        devolucion.ObservacionesEstudiante = "";
+
+        await Db.SaveChangesAsync();
+
+        Mensaje = "Tu confirmación quedó registrada.";
+
+        await CargarDevoluciones();
+    }
+
+    private async Task ReportarNoRecibida(DevolucionDeposito devolucion)
+    {
+        if (Sesion.UsuarioActual == null ||
+            devolucion.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            Mensaje = "No tienes permiso para realizar esta operación.";
+            return;
+        }
+
+        if (devolucion.Estado != "Devuelta" ||
+            devolucion.EstadoConfirmacionEstudiante != "Pendiente" ||
+            devolucion.MontoDevuelto <= 0)
+        {
+            Mensaje = "Esta devolución no está disponible para reportar.";
+            return;
+        }
+
+        devolucion.EstadoConfirmacionEstudiante = "No recibida";
+        devolucion.Estado = "En revisión";
+        devolucion.FechaConfirmacionEstudiante = DateTime.Now;
+        devolucion.ObservacionesEstudiante =
+            "El estudiante reporta que todavía no recibió el depósito.";
+
+        await Db.SaveChangesAsync();
+
+        Mensaje = "Tu reporte quedó registrado. El administrador deberá revisar la transferencia.";
+
+        await CargarDevoluciones();
+    }
+}

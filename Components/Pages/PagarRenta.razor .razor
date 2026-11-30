@@ -1,0 +1,597 @@
+@page "/pagar-renta/{RentaId:int}"
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+@rendermode InteractiveServer
+
+<PageTitle>Pago de renta - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-3">Pago de renta</h2>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para continuar.
+        </div>
+    }
+    else if (cargando)
+    {
+        <p>Consultando información de la renta...</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(mensajeError))
+    {
+        <div class="alert alert-danger">
+            @mensajeError
+        </div>
+    }
+    else if (renta != null)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+
+                <h5>Resumen de la renta</h5>
+
+                <p>
+                    <strong>Producto:</strong>
+                    @renta.Producto?.Nombre
+                </p>
+
+                <p>
+                    <strong>Inicio:</strong>
+                    @renta.FechaInicio.ToString("dd/MM/yyyy")
+                </p>
+
+                <p>
+                    <strong>Devolución:</strong>
+                    @renta.FechaFin.ToString("dd/MM/yyyy")
+                </p>
+
+                <hr />
+
+                <p>
+                    <strong>Precio de renta:</strong>
+                    @renta.PrecioRenta.ToString("C2")
+                </p>
+
+                <p>
+                    <strong>Depósito de garantía:</strong>
+                    @renta.DepositoGarantia.ToString("C2")
+                </p>
+
+                <h5>
+                    Total a transferir:
+                    @renta.Total.ToString("C2")
+                </h5>
+
+            </div>
+        </div>
+
+        @if (renta.Estado != "Cancelada")
+        {
+            <div class="card shadow-sm mb-4">
+                <div class="card-body">
+
+                    <h5 class="mb-3">Datos para realizar tu transferencia</h5>
+
+                    @if (cuentaReceptora == null || !cuentaReceptora.Activa)
+                    {
+                        <div class="alert alert-warning">
+                            Actualmente no hay una cuenta receptora activa
+                            configurada por UniRent. No realices ningún pago
+                            hasta que aparezcan los datos bancarios.
+                        </div>
+                    }
+                    else
+                    {
+                        <p>
+                            Realiza la transferencia a la siguiente cuenta
+                            de UniRent:
+                        </p>
+
+                        <div class="bg-light text-dark rounded p-3 mb-3">
+
+                            <p class="mb-2">
+                                <strong>Titular:</strong>
+                                @cuentaReceptora.NombreTitular
+                            </p>
+
+                            <p class="mb-2">
+                                <strong>Banco:</strong>
+                                @cuentaReceptora.Banco
+                            </p>
+
+                            <p class="mb-2">
+                                <strong>CLABE:</strong>
+                                @cuentaReceptora.CLABE
+                            </p>
+
+                            <p class="mb-0">
+                                <strong>Concepto:</strong>
+                                @cuentaReceptora.Concepto
+                            </p>
+
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(renta.ReferenciaPago))
+                        {
+                            <div class="alert alert-info">
+                                <strong>Folio de tu renta:</strong>
+                                <h4 class="mb-1">@renta.ReferenciaPago</h4>
+                                Utiliza este folio para identificar tu pago
+                                dentro de UniRent.
+                            </div>
+                        }
+
+                    }
+
+                </div>
+            </div>
+        }
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+
+                <h5 class="mb-3">Estado de tu pago</h5>
+
+                @if (!string.IsNullOrWhiteSpace(renta.MetodoPago))
+                {
+                    <p>
+                        <strong>Método de pago:</strong>
+                        @renta.MetodoPago
+                    </p>
+
+                    <p>
+                        <strong>Estado:</strong>
+                        @renta.EstadoPago
+                    </p>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(mensaje))
+                {
+                    <div class="alert @(esError ? "alert-danger" : "alert-success")">
+                        @mensaje
+                    </div>
+                }
+
+                @if (renta.Estado == "Aceptada" &&
+                     (renta.EstadoPago == "Pendiente" ||
+                      renta.EstadoPago == "Rechazado") &&
+                     string.IsNullOrWhiteSpace(renta.ComprobantePago))
+                {
+                    <button class="btn btn-primary"
+                            disabled="@(guardando || cuentaReceptora == null || !cuentaReceptora.Activa)"
+                            @onclick="RegistrarMetodo">
+                        @(guardando ? "Registrando..." : "Registrar transferencia bancaria")
+                    </button>
+                }
+
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(renta.MetodoPago) &&
+             renta.Estado != "Cancelada")
+        {
+            <div class="card shadow-sm mb-4">
+                <div class="card-body">
+
+                    <h5 class="mb-3">Comprobante de pago</h5>
+
+                    @if (renta.EstadoPago == "Confirmado")
+                    {
+                        <div class="alert alert-success">
+                            El pago fue confirmado por el administrador.
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(renta.ComprobantePago))
+                        {
+                            <img src="@renta.ComprobantePago"
+                                 alt="Comprobante de pago"
+                                 class="img-fluid rounded border"
+                                 style="max-width: 400px;" />
+                        }
+                    }
+                    else if (renta.EstadoPago == "Comprobante recibido")
+                    {
+                        <div class="alert alert-info">
+                            Tu comprobante fue recibido y está pendiente
+                            de revisión por el administrador.
+                        </div>
+
+                        <img src="@renta.ComprobantePago"
+                             alt="Comprobante de pago"
+                             class="img-fluid rounded border"
+                             style="max-width: 400px;" />
+                    }
+                    else if (renta.EstadoPago == "Rechazado")
+                    {
+                        <div class="alert alert-danger">
+                            El comprobante anterior fue rechazado.
+                            Puedes seleccionar una nueva imagen y enviarla
+                            para revisión.
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(renta.ComprobantePago))
+                        {
+                            <p><strong>Comprobante anterior:</strong></p>
+
+                            <img src="@renta.ComprobantePago"
+                                 alt="Comprobante rechazado"
+                                 class="img-fluid rounded border mb-3"
+                                 style="max-width: 400px;" />
+                        }
+
+                        <p>
+                            Selecciona un nuevo comprobante.
+                            Se permiten archivos JPG, JPEG y PNG de hasta 5 MB.
+                        </p>
+
+                        <InputFile OnChange="SeleccionarComprobante"
+                                   accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                                   class="form-control"
+                                   disabled="@guardando" />
+
+                        @if (!string.IsNullOrWhiteSpace(comprobanteSeleccionado))
+                        {
+                            <div class="mt-3">
+                                <p><strong>Vista previa:</strong></p>
+
+                                <img src="@comprobanteSeleccionado"
+                                     alt="Vista previa del nuevo comprobante"
+                                     class="img-fluid rounded border"
+                                     style="max-width: 400px;" />
+
+                                <button class="btn btn-success mt-3"
+                                        disabled="@guardando"
+                                        @onclick="GuardarComprobante">
+                                    @(guardando ? "Guardando..." : "Enviar nuevo comprobante")
+                                </button>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p>
+                            Cuando hayas realizado la transferencia,
+                            selecciona la imagen de tu comprobante.
+                            Se permiten archivos JPG, JPEG y PNG de hasta 5 MB.
+                        </p>
+
+                        <InputFile OnChange="SeleccionarComprobante"
+                                   accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                                   class="form-control"
+                                   disabled="@guardando" />
+
+                        @if (!string.IsNullOrWhiteSpace(comprobanteSeleccionado))
+                        {
+                            <div class="mt-3">
+                                <p><strong>Vista previa:</strong></p>
+
+                                <img src="@comprobanteSeleccionado"
+                                     alt="Vista previa del comprobante"
+                                     class="img-fluid rounded border"
+                                     style="max-width: 400px;" />
+
+                                <button class="btn btn-success mt-3"
+                                        disabled="@guardando"
+                                        @onclick="GuardarComprobante">
+                                    @(guardando ? "Guardando..." : "Enviar comprobante")
+                                </button>
+                            </div>
+                        }
+                    }
+
+                </div>
+            </div>
+        }
+    }
+
+    <div class="alert alert-info mt-3">
+        UniRent recibe los comprobantes y permite que el administrador
+        revise los pagos. La aplicación no realiza transferencias
+        ni confirma automáticamente movimientos bancarios.
+    </div>
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int RentaId { get; set; }
+
+    private Renta? renta;
+    private CuentaReceptora? cuentaReceptora;
+
+    private string mensaje = "";
+    private string mensajeError = "";
+    private string comprobanteSeleccionado = "";
+
+    private bool cargando = true;
+    private bool guardando = false;
+    private bool esError = false;
+
+    private const long TamanoMaximo = 5 * 1024 * 1024;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarRenta();
+    }
+
+    private async Task CargarRenta()
+    {
+        cargando = true;
+
+        try
+        {
+            if (!Sesion.EstaLogueado)
+                return;
+
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            renta = await Db.Rentas
+                .Include(r => r.Producto)
+                .FirstOrDefaultAsync(r =>
+                    r.Id == RentaId &&
+                    r.UsuarioId == usuarioId);
+
+            if (renta == null)
+            {
+                mensajeError =
+                    "No se encontró la renta o no tienes permiso para consultarla.";
+
+                return;
+            }
+
+            cuentaReceptora = await Db.CuentasReceptoras
+                .FirstOrDefaultAsync(c => c.Activa);
+
+            if (renta.Estado == "Aceptada" &&
+                !string.IsNullOrWhiteSpace(renta.MetodoPago) &&
+                string.IsNullOrWhiteSpace(renta.ReferenciaPago))
+            {
+                renta.ReferenciaPago = $"UNI-{renta.Id:D6}";
+                await Db.SaveChangesAsync();
+            }
+        }
+        catch
+        {
+            mensajeError =
+                "No fue posible consultar la información de la renta.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task RegistrarMetodo()
+    {
+        if (guardando || renta == null || !Sesion.EstaLogueado)
+            return;
+
+        mensaje = "";
+        esError = false;
+
+        if (cuentaReceptora == null || !cuentaReceptora.Activa)
+        {
+            mensaje = "UniRent todavía no tiene una cuenta receptora activa.";
+            esError = true;
+            return;
+        }
+
+        if (renta.Estado != "Aceptada")
+        {
+            mensaje = "Solo puedes registrar el pago de una renta aceptada.";
+            esError = true;
+            return;
+        }
+
+        if (renta.EstadoPago == "Confirmado")
+        {
+            mensaje = "Este pago ya está confirmado.";
+            esError = true;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(renta.ComprobantePago) &&
+            renta.EstadoPago != "Rechazado")
+        {
+            mensaje = "Ya existe un comprobante pendiente de revisión.";
+            esError = true;
+            return;
+        }
+
+        guardando = true;
+
+        try
+        {
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            var rentaDb = await Db.Rentas
+                .FirstOrDefaultAsync(r =>
+                    r.Id == RentaId &&
+                    r.UsuarioId == usuarioId);
+
+            if (rentaDb == null ||
+                rentaDb.Estado != "Aceptada" ||
+                rentaDb.EstadoPago == "Confirmado" ||
+                (!string.IsNullOrWhiteSpace(rentaDb.ComprobantePago) &&
+                 rentaDb.EstadoPago != "Rechazado"))
+            {
+                mensaje = "La renta ya no está disponible para registrar el pago.";
+                esError = true;
+                return;
+            }
+
+            rentaDb.MetodoPago = "Transferencia bancaria";
+            rentaDb.ReferenciaPago = $"UNI-{rentaDb.Id:D6}";
+
+            if (rentaDb.EstadoPago != "Rechazado")
+            {
+                rentaDb.EstadoPago = "Pendiente";
+            }
+
+            await Db.SaveChangesAsync();
+
+            renta = await Db.Rentas
+                .Include(r => r.Producto)
+                .FirstAsync(r => r.Id == RentaId);
+
+            mensaje = "Se registró la transferencia bancaria. Consulta los datos de UniRent y utiliza tu folio para identificar el pago.";
+        }
+        catch
+        {
+            mensaje = "No fue posible registrar el método de pago.";
+            esError = true;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private async Task SeleccionarComprobante(InputFileChangeEventArgs e)
+    {
+        mensaje = "";
+        esError = false;
+        comprobanteSeleccionado = "";
+
+        if (renta == null ||
+            string.IsNullOrWhiteSpace(renta.MetodoPago))
+        {
+            mensaje = "Primero debes registrar la transferencia bancaria.";
+            esError = true;
+            return;
+        }
+
+        bool puedeReenviar = renta.EstadoPago == "Rechazado";
+
+        if (renta.EstadoPago == "Confirmado" ||
+            (!string.IsNullOrWhiteSpace(renta.ComprobantePago) &&
+             !puedeReenviar))
+        {
+            mensaje = "Esta renta ya tiene un comprobante pendiente o un pago confirmado.";
+            esError = true;
+            return;
+        }
+
+        if (renta.Estado != "Aceptada")
+        {
+            mensaje = "La renta no está disponible para recibir comprobantes.";
+            esError = true;
+            return;
+        }
+
+        var archivo = e.File;
+
+        if (archivo.Size == 0 || archivo.Size > TamanoMaximo)
+        {
+            mensaje = "El archivo debe tener un tamaño máximo de 5 MB.";
+            esError = true;
+            return;
+        }
+
+        if (archivo.ContentType != "image/jpeg" &&
+            archivo.ContentType != "image/png")
+        {
+            mensaje = "Solo se permiten imágenes JPG, JPEG o PNG.";
+            esError = true;
+            return;
+        }
+
+        try
+        {
+            using var memoria = new MemoryStream();
+
+            await using var flujo = archivo.OpenReadStream(TamanoMaximo);
+
+            await flujo.CopyToAsync(memoria);
+
+            string base64 = Convert.ToBase64String(memoria.ToArray());
+
+            comprobanteSeleccionado =
+                $"data:{archivo.ContentType};base64,{base64}";
+        }
+        catch
+        {
+            comprobanteSeleccionado = "";
+            mensaje = "No fue posible cargar la imagen seleccionada.";
+            esError = true;
+        }
+    }
+
+    private async Task GuardarComprobante()
+    {
+        if (guardando ||
+            renta == null ||
+            !Sesion.EstaLogueado ||
+            string.IsNullOrWhiteSpace(comprobanteSeleccionado))
+        {
+            return;
+        }
+
+        guardando = true;
+        mensaje = "";
+        esError = false;
+
+        try
+        {
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            var rentaDb = await Db.Rentas
+                .FirstOrDefaultAsync(r =>
+                    r.Id == RentaId &&
+                    r.UsuarioId == usuarioId);
+
+            if (rentaDb == null)
+            {
+                mensaje = "No se encontró la renta.";
+                esError = true;
+                return;
+            }
+
+            bool puedeReenviar = rentaDb.EstadoPago == "Rechazado";
+
+            if (rentaDb.Estado != "Aceptada" ||
+                string.IsNullOrWhiteSpace(rentaDb.MetodoPago) ||
+                rentaDb.EstadoPago == "Confirmado" ||
+                (!string.IsNullOrWhiteSpace(rentaDb.ComprobantePago) &&
+                 !puedeReenviar))
+            {
+                mensaje = "No es posible adjuntar un comprobante a esta renta.";
+                esError = true;
+                return;
+            }
+
+            rentaDb.ComprobantePago = comprobanteSeleccionado;
+            rentaDb.EstadoPago = "Comprobante recibido";
+
+            await Db.SaveChangesAsync();
+
+            renta = await Db.Rentas
+                .Include(r => r.Producto)
+                .FirstAsync(r => r.Id == RentaId);
+
+            comprobanteSeleccionado = "";
+
+            mensaje = "El comprobante fue recibido correctamente y está pendiente de revisión.";
+        }
+        catch
+        {
+            mensaje = "No fue posible guardar el comprobante.";
+            esError = true;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+}

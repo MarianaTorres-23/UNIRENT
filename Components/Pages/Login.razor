@@ -1,0 +1,533 @@
+@page "/login"
+
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Iniciar sesión - UniRent</PageTitle>
+
+<div class="login-page">
+
+    <div class="login-left">
+
+        <div class="login-brand">
+            <img src="images/UniRentLogo2.jpeg"
+                 alt="Logo UniRent"
+                 class="login-logo" />
+
+            <span>UniRent</span>
+        </div>
+
+        <div class="login-description">
+            <span class="login-subtitle">BIENVENIDO A UNIRENT</span>
+
+            <h1>Todo lo que necesitas para tu vida universitaria.</h1>
+
+            <p>
+                Conectamos estudiantes para rentar y encontrar
+                artículos escolares de manera sencilla,
+                práctica y segura.
+            </p>
+        </div>
+
+        <div class="login-social">
+
+            <h3>SÍGUENOS</h3>
+
+            <div class="social-icons">
+
+                <a href="https://www.facebook.com/"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   aria-label="Facebook"
+                   title="Facebook">
+
+                    <svg viewBox="0 0 24 24">
+                        <path d="M13.5 21v-8h2.7l.4-3.1h-3.1v-2c0-.9.3-1.5 1.6-1.5h1.7V3.6c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.2v2.3H7.7V13h2.7v8h3.1z"/>
+                    </svg>
+                </a>
+
+                <a href="https://www.instagram.com/"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   aria-label="Instagram"
+                   title="Instagram">
+
+                    <svg viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="18" height="18" rx="5"/>
+                        <circle cx="12" cy="12" r="4"/>
+                        <circle cx="18" cy="6" r="1" class="social-dot"/>
+                    </svg>
+                </a>
+
+                <a href="https://www.tiktok.com/"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   aria-label="TikTok"
+                   title="TikTok">
+
+                    <svg viewBox="0 0 24 24">
+                        <path d="M14 3v11.1a3.2 3.2 0 1 1-2.7-3.2V8.1a6.2 6.2 0 1 0 5.8 6.2V9.7c1.2.9 2.7 1.4 4.2 1.4V7.8c-3.2-.1-4.9-2-5.2-4.8H14z"/>
+                    </svg>
+                </a>
+
+            </div>
+
+            <p class="social-name">Encuéntranos como @@UniRent</p>
+
+        </div>
+
+        <div class="login-footer">
+            © 2026 UniRent. Todos los derechos reservados.
+        </div>
+
+    </div>
+
+    <div class="login-right">
+
+        <div class="gold-panel"></div>
+
+        <div class="login-form-container">
+
+            <div class="form-heading">
+                <span>UNIRENT</span>
+                <h2>Iniciar sesión</h2>
+                <p>Ingresa a tu cuenta para continuar.</p>
+            </div>
+
+            <div class="login-form">
+
+                <div class="form-group">
+                    <label>Correo electrónico</label>
+
+                    <input type="email"
+                           class="login-input"
+                           placeholder="ejemplo@universidad.edu.mx"
+                           @bind="correo" />
+                </div>
+
+                <div class="form-group">
+                    <label>Contraseña</label>
+
+                    <input type="password"
+                           class="login-input"
+                           placeholder="Escribe tu contraseña"
+                           @bind="contrasena" />
+                </div>
+
+                @if (!string.IsNullOrEmpty(mensajeError))
+                {
+                    <div class="login-message error">
+                        @mensajeError
+                    </div>
+                }
+
+                @if (inicioExitoso)
+                {
+                    <div class="login-message success">
+                        ¡Bienvenido a UniRent!
+                    </div>
+                }
+
+                <button class="login-button"
+                        @onclick="IniciarSesion">
+                    Iniciar sesión
+                </button>
+
+                <div class="forgot-password">
+                    <a href="/recuperar-contrasena">
+                        ¿Olvidaste tu contraseña?
+                    </a>
+                </div>
+
+                <div class="register-text">
+                    ¿No tienes una cuenta?
+                    <a href="/registro">Regístrate</a>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<style>
+    .login-page {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        background: #080808;
+        color: white;
+        font-family: Arial, sans-serif;
+        overflow: hidden;
+    }
+
+    .login-left {
+        min-height: 100vh;
+        padding: 35px 8%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: #080808;
+        position: relative;
+        z-index: 1;
+    }
+
+    .login-brand {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        font-size: 23px;
+        font-weight: bold;
+        letter-spacing: 2px;
+        color: #e6bd55;
+    }
+
+    .login-logo {
+        width: 55px;
+        height: 55px;
+        border-radius: 50%;
+        object-fit: contain;
+        background: #171717;
+    }
+
+    .login-description {
+        max-width: 520px;
+        margin: 50px 0;
+    }
+
+    .login-subtitle {
+        color: #d6ad48;
+        letter-spacing: 4px;
+        font-size: 12px;
+        font-weight: bold;
+    }
+
+    .login-description h1 {
+        font-size: clamp(32px, 4vw, 52px);
+        line-height: 1.15;
+        margin: 22px 0;
+        font-weight: 700;
+    }
+
+    .login-description p {
+        color: #bcbcbc;
+        font-size: 16px;
+        line-height: 1.8;
+        max-width: 470px;
+    }
+
+    .login-social h3 {
+        font-size: 16px;
+        letter-spacing: 4px;
+        font-weight: normal;
+        margin-bottom: 22px;
+    }
+
+    .social-icons {
+        display: flex;
+        gap: 17px;
+        align-items: center;
+    }
+
+    .social-icons a {
+        width: 43px;
+        height: 43px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-radius: 50%;
+        background: #f4f4f4;
+        transition: .25s ease;
+    }
+
+    .social-icons a:hover {
+        background: #d6ad48;
+        transform: translateY(-4px);
+    }
+
+    .social-icons svg {
+        width: 23px;
+        height: 23px;
+        fill: #080808;
+        stroke: #080808;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .social-icons svg:nth-child(2) {
+        fill: none;
+    }
+
+    .social-icons .social-dot {
+        fill: #080808;
+        stroke: none;
+    }
+
+    .social-name {
+        color: #a7a7a7;
+        font-size: 13px;
+        margin-top: 17px;
+    }
+
+    .login-footer {
+        color: #777;
+        font-size: 12px;
+        margin-top: 35px;
+    }
+
+    .login-right {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        padding: 50px 8%;
+        overflow: hidden;
+        background: #101010;
+    }
+
+    .gold-panel {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 12%;
+        width: 38%;
+        background: #d6ad48;
+        opacity: .95;
+    }
+
+    .login-form-container {
+        width: 100%;
+        max-width: 470px;
+        position: relative;
+        z-index: 1;
+        padding: 45px;
+        background: rgba(12, 12, 12, .96);
+        border: 1px solid rgba(214, 173, 72, .5);
+        box-shadow: 0 15px 50px rgba(0, 0, 0, .4);
+    }
+
+    .form-heading {
+        margin-bottom: 35px;
+    }
+
+    .form-heading span {
+        color: #d6ad48;
+        font-size: 12px;
+        letter-spacing: 4px;
+        font-weight: bold;
+    }
+
+    .form-heading h2 {
+        color: white;
+        font-size: 35px;
+        margin: 13px 0;
+        font-weight: 700;
+    }
+
+    .form-heading p {
+        color: #aaa;
+        font-size: 14px;
+    }
+
+    .form-group {
+        margin-bottom: 24px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 10px;
+        color: #eee;
+        font-size: 14px;
+    }
+
+    .login-input {
+        width: 100%;
+        padding: 16px;
+        color: white;
+        background: #202020;
+        border: 1px solid #444;
+        outline: none;
+        font-size: 14px;
+        transition: .2s;
+    }
+
+    .login-input:focus {
+        border-color: #d6ad48;
+        box-shadow: 0 0 0 2px rgba(214, 173, 72, .15);
+    }
+
+    .login-input::placeholder {
+        color: #888;
+    }
+
+    .login-button {
+        width: 100%;
+        padding: 16px;
+        margin-top: 8px;
+        border: none;
+        background: #d6ad48;
+        color: #111;
+        font-size: 15px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: .25s;
+    }
+
+    .login-button:hover {
+        background: #edca6c;
+        transform: translateY(-2px);
+    }
+
+    .forgot-password {
+        text-align: right;
+        margin-top: 20px;
+    }
+
+    .forgot-password a,
+    .register-text a {
+        color: #d6ad48;
+        text-decoration: none;
+    }
+
+    .forgot-password a:hover,
+    .register-text a:hover {
+        text-decoration: underline;
+    }
+
+    .register-text {
+        text-align: center;
+        color: #aaa;
+        font-size: 14px;
+        margin-top: 35px;
+        padding-top: 25px;
+        border-top: 1px solid #333;
+    }
+
+    .register-text a {
+        margin-left: 5px;
+        font-weight: bold;
+    }
+
+    .login-message {
+        padding: 12px;
+        margin-bottom: 18px;
+        font-size: 13px;
+    }
+
+    .login-message.error {
+        background: #351b1b;
+        color: #ffaaaa;
+        border: 1px solid #713333;
+    }
+
+    .login-message.success {
+        background: #203322;
+        color: #a8e6ae;
+        border: 1px solid #426b47;
+    }
+
+    @@media (max-width: 850px) {
+        .login-page {
+            grid-template-columns: 1fr;
+        }
+
+        .login-left {
+            min-height: auto;
+            padding: 25px 8%;
+        }
+
+        .login-description {
+            margin: 55px 0 40px;
+        }
+
+        .login-description h1 {
+            font-size: 36px;
+        }
+
+        .login-social {
+            margin-bottom: 25px;
+        }
+
+        .login-footer {
+            margin-top: 10px;
+        }
+
+        .login-right {
+            min-height: 650px;
+            padding: 45px 7%;
+        }
+
+        .gold-panel {
+            left: 5%;
+            width: 35%;
+        }
+    }
+
+    @@media (max-width: 480px) {
+        .login-form-container {
+            padding: 30px 22px;
+        }
+
+        .form-heading h2 {
+            font-size: 29px;
+        }
+    }
+</style>
+
+@code {
+    private string correo = "";
+    private string contrasena = "";
+    private string mensajeError = "";
+    private bool inicioExitoso = false;
+
+    private async Task IniciarSesion()
+    {
+        mensajeError = "";
+        inicioExitoso = false;
+
+        if (string.IsNullOrWhiteSpace(correo) ||
+            string.IsNullOrWhiteSpace(contrasena))
+        {
+            mensajeError =
+                "Por favor completa el correo y la contraseña.";
+            return;
+        }
+
+        var usuario = await Db.Usuarios
+            .Include(u => u.Universidad)
+            .FirstOrDefaultAsync(u =>
+                u.Correo == correo &&
+                u.Contrasena == contrasena);
+
+        if (usuario == null)
+        {
+            mensajeError =
+                "El correo o la contraseña son incorrectos.";
+            return;
+        }
+
+        if (!usuario.Activa)
+        {
+            mensajeError =
+                "Esta cuenta ha sido desactivada y no puede iniciar sesión.";
+            return;
+        }
+
+        Sesion.IniciarSesion(usuario);
+        inicioExitoso = true;
+
+        await Task.Delay(500);
+
+        Navigation.NavigateTo("/");
+    }
+}

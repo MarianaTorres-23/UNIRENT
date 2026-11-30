@@ -1,0 +1,495 @@
+@page "/mis-rentas"
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+@rendermode InteractiveServer
+
+<PageTitle>Mis rentas - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-2">Mis rentas</h2>
+
+    <p class="text-muted">
+        Consulta y administra las solicitudes de renta que has realizado.
+    </p>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para consultar tus rentas.
+        </div>
+    }
+    else if (cargando)
+    {
+        <p>Consultando tus rentas...</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(mensajeError))
+    {
+        <div class="alert alert-danger">
+            @mensajeError
+        </div>
+    }
+    else if (misRentas.Count == 0)
+    {
+        <div class="alert alert-info">
+            Todavía no has realizado ninguna solicitud de renta.
+            Cuando solicites un producto, aparecerá aquí.
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-4">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h3>@misRentas.Count</h3>
+                        <p class="text-muted mb-0">
+                            Total de solicitudes
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h3>
+                            @misRentas.Count(r =>
+                                r.Estado == "Pendiente de revisión")
+                        </h3>
+                        <p class="text-muted mb-0">
+                            Pendientes
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h3>
+                            @misRentas.Count(r =>
+                                r.Estado == "Aceptada")
+                        </h3>
+                        <p class="text-muted mb-0">
+                            Aceptadas
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        @foreach (var renta in misRentas)
+        {
+            <div class="card shadow-sm mb-3">
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+
+                        <h5 class="fw-bold">
+                            @(renta.Producto?.Nombre ?? "Producto no disponible")
+                        </h5>
+
+                        <span class="badge @ClaseEstado(renta.Estado)">
+                            @renta.Estado
+                        </span>
+
+                    </div>
+
+                    <hr />
+
+                    <p>
+                        <strong>Propietario:</strong>
+                        @(renta.Producto?.Usuario?.Nombre ?? "No disponible")
+                        @(renta.Producto?.Usuario?.Apellidos ?? "")
+                    </p>
+
+                    <p>
+                        <strong>Correo del propietario:</strong>
+                        @(renta.Producto?.Usuario?.Correo ?? "No disponible")
+                    </p>
+
+                    <p>
+                        <strong>Universidad:</strong>
+                        @(renta.Producto?.Universidad?.Nombre ?? "No disponible")
+                    </p>
+
+                    <p>
+                        <strong>Fecha de inicio:</strong>
+                        @renta.FechaInicio.ToString("dd/MM/yyyy")
+                    </p>
+
+                    <p>
+                        <strong>Fecha de devolución:</strong>
+                        @renta.FechaFin.ToString("dd/MM/yyyy")
+                    </p>
+
+                    <p>
+                        <strong>Duración:</strong>
+                        @renta.Dias días
+                    </p>
+
+                    <p>
+                        <strong>Precio de renta:</strong>
+                        @renta.PrecioRenta.ToString("C2")
+                    </p>
+
+                    <p>
+                        <strong>Depósito de seguridad:</strong>
+                        @renta.DepositoGarantia.ToString("C2")
+                    </p>
+
+                    <div class="border-top pt-3 mt-3">
+                        <div class="d-flex justify-content-between fw-bold fs-5">
+                            <span>Total inicial:</span>
+                            <span>@renta.Total.ToString("C2")</span>
+                        </div>
+                    </div>
+
+                    @if (PuedeAbrirChat(renta))
+                    {
+                        <div class="border-top mt-3 pt-3">
+                            <p class="mb-2">
+                                ¿Necesitas acordar el lugar y horario de entrega o devolución?
+                            </p>
+
+                            <button class="btn btn-outline-primary"
+                                    @onclick="() => IrAChat(renta.Id)">
+                                Abrir chat
+                            </button>
+                        </div>
+                    }
+
+                    @if (renta.Estado == "Aceptada")
+                    {
+                        <div class="border-top mt-3 pt-3">
+
+                            <h6>Información del pago</h6>
+
+                            <p class="mb-2">
+                                <strong>Estado del pago:</strong>
+                                @renta.EstadoPago
+                            </p>
+
+                            @if (renta.EstadoPago == "Confirmado")
+                            {
+                                <div class="alert alert-success mb-0">
+                                    El pago está confirmado.
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="btn btn-primary"
+                                        @onclick="() => IrAPagar(renta.Id)">
+                                    @(string.IsNullOrWhiteSpace(renta.MetodoPago)
+                                        ? "Realizar pago"
+                                        : "Continuar con el pago")
+                                </button>
+                            }
+
+                        </div>
+                    }
+
+                    @if (renta.Estado == "Cancelada")
+                    {
+                        <div class="alert alert-secondary mt-3 mb-0">
+
+                            <h6 class="fw-bold">
+                                Información de cancelación
+                            </h6>
+
+                            <p class="mb-1">
+                                <strong>Fecha:</strong>
+                                @(renta.FechaCancelacion?.ToString("dd/MM/yyyy HH:mm") ?? "No disponible")
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>Reembolso de renta:</strong>
+                                @renta.ReembolsoRenta.ToString("C2")
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>Reembolso de depósito:</strong>
+                                @renta.ReembolsoDeposito.ToString("C2")
+                            </p>
+
+                            <p class="mb-0">
+                                <strong>Motivo:</strong>
+                                @renta.MotivoCancelacion
+                            </p>
+
+                            <small class="text-muted d-block mt-2">
+                                Los importes representan un cálculo de reembolso.
+                                No se ha realizado una devolución de dinero real.
+                            </small>
+
+                        </div>
+                    }
+                    else if (PuedeCancelar(renta))
+                    {
+                        <div class="mt-3">
+
+                            @if (rentaSeleccionadaId == renta.Id)
+                            {
+                                <div class="alert alert-warning">
+
+                                    <strong>
+                                        ¿Deseas cancelar esta solicitud?
+                                    </strong>
+
+                                    <p class="mt-2 mb-2">
+                                        Reembolso estimado de renta:
+                                        <strong>
+                                            @CalcularReembolsoRenta(renta).ToString("C2")
+                                        </strong>
+                                    </p>
+
+                                    <p class="mb-3">
+                                        Reembolso estimado del depósito:
+                                        <strong>
+                                            @renta.DepositoGarantia.ToString("C2")
+                                        </strong>
+                                    </p>
+
+                                    <small class="d-block mb-3">
+                                        Esta operación cambiará el estado de la
+                                        solicitud a Cancelada. El cálculo no
+                                        representa una devolución bancaria real.
+                                    </small>
+
+                                    <button class="btn btn-danger me-2"
+                                            disabled="@procesando"
+                                            @onclick="() => ConfirmarCancelacion(renta)">
+                                        @(procesando ? "Procesando..." : "Confirmar cancelación")
+                                    </button>
+
+                                    <button class="btn btn-secondary"
+                                            disabled="@procesando"
+                                            @onclick="CancelarConfirmacion">
+                                        Volver
+                                    </button>
+
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="btn btn-outline-danger"
+                                        disabled="@procesando"
+                                        @onclick="() => MostrarConfirmacion(renta.Id)">
+                                    Cancelar solicitud
+                                </button>
+                            }
+
+                        </div>
+                    }
+
+                </div>
+
+            </div>
+        }
+    }
+
+</div>
+
+@code {
+
+    private List<Renta> misRentas = new();
+
+    private bool cargando = true;
+    private bool procesando = false;
+
+    private int? rentaSeleccionadaId = null;
+
+    private string mensajeError = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarMisRentas();
+    }
+
+    private async Task CargarMisRentas()
+    {
+        cargando = true;
+        mensajeError = "";
+
+        try
+        {
+            if (!Sesion.EstaLogueado)
+            {
+                misRentas.Clear();
+                return;
+            }
+
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            misRentas = await Db.Rentas
+                .Include(r => r.Producto)
+                    .ThenInclude(p => p!.Universidad)
+                .Include(r => r.Producto)
+                    .ThenInclude(p => p!.Usuario)
+                .Where(r => r.UsuarioId == usuarioId)
+                .OrderByDescending(r => r.Id)
+                .ToListAsync();
+        }
+        catch
+        {
+            mensajeError =
+                "No fue posible consultar tus rentas. Verifica la conexión con la base de datos.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void IrAPagar(int rentaId)
+    {
+        Navigation.NavigateTo($"/pagar-renta/{rentaId}");
+    }
+
+    private void IrAChat(int rentaId)
+    {
+        Navigation.NavigateTo($"/chat-renta/{rentaId}");
+    }
+
+    private bool PuedeAbrirChat(Renta renta)
+    {
+        return renta.Estado == "Aceptada" ||
+               renta.Estado == "En curso" ||
+               renta.Estado == "Finalizada" ||
+               renta.EstadoEntrega == "Entregado";
+    }
+
+    private bool PuedeCancelar(Renta renta)
+    {
+        return (renta.Estado == "Pendiente de revisión" ||
+                renta.Estado == "Aceptada") &&
+               DateTime.Now < renta.FechaInicio.Date;
+    }
+
+    private void MostrarConfirmacion(int rentaId)
+    {
+        if (procesando)
+            return;
+
+        rentaSeleccionadaId = rentaId;
+    }
+
+    private void CancelarConfirmacion()
+    {
+        rentaSeleccionadaId = null;
+    }
+
+    private decimal CalcularReembolsoRenta(Renta renta)
+    {
+        double horasRestantes =
+            (renta.FechaInicio.Date - DateTime.Now).TotalHours;
+
+        if (horasRestantes >= 72)
+            return renta.PrecioRenta;
+
+        if (horasRestantes >= 24)
+            return Math.Round(
+                renta.PrecioRenta * 0.75m, 2);
+
+        if (horasRestantes > 0)
+            return Math.Round(
+                renta.PrecioRenta * 0.50m, 2);
+
+        return 0;
+    }
+
+    private async Task ConfirmarCancelacion(Renta renta)
+    {
+        if (procesando || !Sesion.EstaLogueado)
+            return;
+
+        procesando = true;
+        mensajeError = "";
+
+        try
+        {
+            int usuarioId = Sesion.UsuarioActual!.Id;
+
+            var rentaDb = await Db.Rentas
+                .FirstOrDefaultAsync(r =>
+                    r.Id == renta.Id &&
+                    r.UsuarioId == usuarioId);
+
+            if (rentaDb == null)
+            {
+                mensajeError =
+                    "No se encontró la solicitud.";
+
+                return;
+            }
+
+            if (rentaDb.Estado != "Pendiente de revisión" &&
+                rentaDb.Estado != "Aceptada")
+            {
+                mensajeError =
+                    "Esta solicitud ya no puede cancelarse.";
+
+                return;
+            }
+
+            if (DateTime.Now >= rentaDb.FechaInicio.Date)
+            {
+                mensajeError =
+                    "Ya no es posible cancelar esta renta porque su fecha de inicio llegó.";
+
+                return;
+            }
+
+            rentaDb.ReembolsoRenta =
+                CalcularReembolsoRenta(rentaDb);
+
+            rentaDb.ReembolsoDeposito =
+                rentaDb.DepositoGarantia;
+
+            rentaDb.FechaCancelacion = DateTime.Now;
+
+            rentaDb.MotivoCancelacion =
+                "Cancelación solicitada por el usuario.";
+
+            rentaDb.Estado = "Cancelada";
+
+            await Db.SaveChangesAsync();
+
+            rentaSeleccionadaId = null;
+
+            await CargarMisRentas();
+        }
+        catch
+        {
+            mensajeError =
+                "No fue posible cancelar la solicitud. Intenta nuevamente.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+
+    private string ClaseEstado(string estado)
+    {
+        return estado switch
+        {
+            "Pendiente de revisión" => "bg-warning text-dark",
+            "Aceptada" => "bg-success",
+            "Rechazada" => "bg-danger",
+            "Cancelada" => "bg-secondary",
+            _ => "bg-secondary"
+        };
+    }
+}

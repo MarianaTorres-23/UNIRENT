@@ -1,0 +1,317 @@
+@page "/verificar-pagos"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+@rendermode InteractiveServer
+
+<PageTitle>Verificar pagos - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para continuar.
+        </div>
+    }
+    else if (Sesion.UsuarioActual?.Rol != "Administrador")
+    {
+        <div class="alert alert-danger">
+            No tienes permisos para acceder a esta sección.
+        </div>
+    }
+    else if (cargando)
+    {
+        <p>Consultando comprobantes...</p>
+    }
+    else
+    {
+        <h2 class="mb-3">Verificación de pagos</h2>
+
+        @if (!string.IsNullOrWhiteSpace(mensaje))
+        {
+            <div class="alert @(esError ? "alert-danger" : "alert-success")">
+                @mensaje
+            </div>
+        }
+
+        <p>
+            Desde aquí puedes revisar los comprobantes enviados
+            y registrar su resultado.
+        </p>
+
+        @if (pagos.Count == 0)
+        {
+            <div class="alert alert-info">
+                No hay comprobantes pendientes de revisión.
+            </div>
+        }
+        else
+        {
+            <p>
+                <strong>Comprobantes pendientes:</strong>
+                @pagos.Count
+            </p>
+
+            @foreach (var pago in pagos)
+            {
+                <div class="card shadow-sm mb-4" @key="pago.Id">
+
+                    <div class="card-header">
+                        <strong>Renta #@pago.Id</strong>
+                    </div>
+
+                    <div class="card-body">
+
+                        <h5>Información de la renta</h5>
+
+                        <p>
+                            <strong>Producto:</strong>
+                            @pago.Producto?.Nombre
+                        </p>
+
+                        <p>
+                            <strong>Persona que renta:</strong>
+                            @(pago.Usuario?.Nombre ?? "No disponible")
+                            @(pago.Usuario?.Apellidos ?? "")
+                        </p>
+
+                        <p>
+                            <strong>Propietario:</strong>
+                            @(pago.Producto?.Usuario?.Nombre ?? "No disponible")
+                            @(pago.Producto?.Usuario?.Apellidos ?? "")
+                        </p>
+
+                        <p>
+                            <strong>Fecha de inicio:</strong>
+                            @pago.FechaInicio.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <p>
+                            <strong>Fecha de devolución:</strong>
+                            @pago.FechaFin.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <hr />
+
+                        <h5>Información del pago</h5>
+
+                        <p>
+                            <strong>Método de pago:</strong>
+                            @pago.MetodoPago
+                        </p>
+
+                        <p>
+                            <strong>Precio de renta:</strong>
+                            @pago.PrecioRenta.ToString("C2")
+                        </p>
+
+                        <p>
+                            <strong>Depósito de garantía:</strong>
+                            @pago.DepositoGarantia.ToString("C2")
+                        </p>
+
+                        <h5>
+                            Total:
+                            @pago.Total.ToString("C2")
+                        </h5>
+
+                        <hr />
+
+                        <h5 class="mb-3">Comprobante enviado</h5>
+
+                        @if (!string.IsNullOrWhiteSpace(pago.ComprobantePago))
+                        {
+                            <img src="@pago.ComprobantePago"
+                                 alt="Comprobante de pago"
+                                 class="img-fluid rounded border mb-3"
+                                 style="max-width: 450px;" />
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning">
+                                No se encontró la imagen del comprobante.
+                            </div>
+                        }
+
+                        <div class="d-flex flex-wrap gap-2">
+
+                            <button class="btn btn-success"
+                                    disabled="@guardando"
+                                    @onclick="() => ConfirmarPago(pago.Id)">
+                                Confirmar pago
+                            </button>
+
+                            <button class="btn btn-danger"
+                                    disabled="@guardando"
+                                    @onclick="() => RechazarPago(pago.Id)">
+                                Rechazar comprobante
+                            </button>
+
+                        </div>
+
+                    </div>
+                </div>
+            }
+        }
+    }
+
+</div>
+
+@code {
+
+    private List<Renta> pagos = new();
+
+    private bool cargando = true;
+    private bool guardando = false;
+    private bool esError = false;
+
+    private string mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (!EsAdministrador())
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        await CargarPagos();
+    }
+
+    private bool EsAdministrador()
+    {
+        return Sesion.EstaLogueado &&
+               Sesion.UsuarioActual?.Rol == "Administrador";
+    }
+
+    private async Task CargarPagos()
+    {
+        cargando = true;
+
+        try
+        {
+            if (!EsAdministrador())
+                return;
+
+            pagos = await Db.Rentas
+                .Include(r => r.Usuario)
+                .Include(r => r.Producto)
+                    .ThenInclude(p => p!.Usuario)
+                .Where(r =>
+                    r.EstadoPago == "Comprobante recibido" &&
+                    r.ComprobantePago != "")
+                .OrderBy(r => r.Id)
+                .ToListAsync();
+        }
+        catch
+        {
+            mensaje = "No fue posible consultar los comprobantes.";
+            esError = true;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task ConfirmarPago(int rentaId)
+    {
+        if (guardando || !EsAdministrador())
+            return;
+
+        guardando = true;
+        mensaje = "";
+        esError = false;
+
+        try
+        {
+            var rentaDb = await Db.Rentas
+                .FirstOrDefaultAsync(r =>
+                    r.Id == rentaId &&
+                    r.EstadoPago == "Comprobante recibido" &&
+                    r.ComprobantePago != "");
+
+            if (rentaDb == null)
+            {
+                mensaje = "El comprobante ya no está pendiente de revisión.";
+                esError = true;
+                return;
+            }
+
+            rentaDb.EstadoPago = "Confirmado";
+            rentaDb.FechaPago = DateTime.Now;
+
+            await Db.SaveChangesAsync();
+
+            mensaje = "El pago quedó marcado como confirmado.";
+
+            await CargarPagos();
+        }
+        catch
+        {
+            mensaje = "No fue posible confirmar el pago.";
+            esError = true;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private async Task RechazarPago(int rentaId)
+    {
+        if (guardando || !EsAdministrador())
+            return;
+
+        guardando = true;
+        mensaje = "";
+        esError = false;
+
+        try
+        {
+            var rentaDb = await Db.Rentas
+                .FirstOrDefaultAsync(r =>
+                    r.Id == rentaId &&
+                    r.EstadoPago == "Comprobante recibido" &&
+                    r.ComprobantePago != "");
+
+            if (rentaDb == null)
+            {
+                mensaje = "El comprobante ya no está pendiente de revisión.";
+                esError = true;
+                return;
+            }
+
+            rentaDb.EstadoPago = "Rechazado";
+            rentaDb.FechaPago = null;
+
+            await Db.SaveChangesAsync();
+
+            mensaje = "El comprobante fue rechazado. El usuario podrá enviar uno nuevo.";
+
+            await CargarPagos();
+        }
+        catch
+        {
+            mensaje = "No fue posible rechazar el comprobante.";
+            esError = true;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+}

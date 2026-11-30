@@ -1,0 +1,474 @@
+@page "/administrar-devoluciones"
+
+@using Microsoft.EntityFrameworkCore
+@using global::proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+@rendermode InteractiveServer
+
+<PageTitle>Administrar devoluciones - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h2 class="mb-3">Administrar devoluciones de depósitos</h2>
+
+    @if (!Sesion.EstaLogueado)
+    {
+        <div class="alert alert-warning">
+            Debes iniciar sesión para acceder a esta página.
+        </div>
+    }
+    else if (Sesion.UsuarioActual?.Rol != "Administrador")
+    {
+        <div class="alert alert-danger">
+            No tienes permisos para acceder a esta sección.
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            Registra una devolución únicamente después de realizar la transferencia.
+            Si el estudiante reporta que no recibió el dinero, revisa primero
+            el movimiento bancario. No se debe realizar otro intento sin comprobar
+            el resultado de la transferencia anterior.
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Mensaje))
+        {
+            <div class="alert alert-secondary">
+                @Mensaje
+            </div>
+        }
+
+        @if (Cargando)
+        {
+            <p>Consultando devoluciones...</p>
+        }
+        else if (Devoluciones.Count == 0)
+        {
+            <div class="alert alert-secondary">
+                Todavía no hay devoluciones de depósitos registradas.
+            </div>
+        }
+        else
+        {
+            @foreach (var devolucion in Devoluciones)
+            {
+                <div class="card shadow-sm mb-4" @key="devolucion.Id">
+                    <div class="card-body">
+
+                        <h5 class="card-title">
+                            @devolucion.Renta?.Producto?.Nombre
+                        </h5>
+
+                        <p class="mb-1">
+                            <strong>Estudiante:</strong>
+                            @devolucion.Usuario?.Nombre
+                            @devolucion.Usuario?.Apellidos
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Correo:</strong>
+                            @devolucion.Usuario?.Correo
+                        </p>
+
+                        <hr />
+
+                        <h6>Cuenta bancaria para la devolución</h6>
+
+                        @if (CuentasBancarias.TryGetValue(devolucion.UsuarioId, out var cuenta))
+                        {
+                            <p class="mb-1">
+                                <strong>Titular:</strong>
+                                @cuenta.NombreTitular
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>Banco:</strong>
+                                @cuenta.Banco
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>CLABE interbancaria:</strong>
+                                @cuenta.CLABE
+                            </p>
+
+                            <p class="mb-1">
+                                <strong>Verificación de cuenta:</strong>
+                                @cuenta.EstadoVerificacion
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning">
+                                El estudiante todavía no ha registrado una cuenta bancaria.
+                            </div>
+                        }
+
+                        <hr />
+
+                        <p class="mb-1">
+                            <strong>Depósito original:</strong>
+                            @devolucion.MontoOriginal.ToString("C")
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Monto que se devuelve:</strong>
+                            @devolucion.MontoDevuelto.ToString("C")
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Monto retenido:</strong>
+                            @devolucion.MontoRetenido.ToString("C")
+                        </p>
+
+                        @if (devolucion.MontoRetenido > 0)
+                        {
+                            <p class="mb-1">
+                                <strong>Motivo de retención:</strong>
+                                @devolucion.MotivoRetencion
+                            </p>
+                        }
+
+                        <p class="mb-1">
+                            <strong>Estado de devolución:</strong>
+                            @devolucion.Estado
+                        </p>
+
+                        @if (devolucion.FechaDevolucion.HasValue)
+                        {
+                            <p class="mb-1">
+                                <strong>Fecha del último intento:</strong>
+                                @devolucion.FechaDevolucion.Value.ToString("dd/MM/yyyy HH:mm")
+                            </p>
+                        }
+
+                        <hr />
+
+                        <h6>Confirmación del estudiante</h6>
+
+                        <p class="mb-1">
+                            <strong>Estado:</strong>
+                            @devolucion.EstadoConfirmacionEstudiante
+                        </p>
+
+                        @if (devolucion.FechaConfirmacionEstudiante.HasValue)
+                        {
+                            <p class="mb-1">
+                                <strong>Fecha de respuesta:</strong>
+                                @devolucion.FechaConfirmacionEstudiante.Value.ToString("dd/MM/yyyy HH:mm")
+                            </p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(devolucion.ObservacionesEstudiante))
+                        {
+                            <div class="alert alert-warning mt-2">
+                                <strong>Observaciones del estudiante:</strong>
+                                <p class="mb-0">@devolucion.ObservacionesEstudiante</p>
+                            </div>
+                        }
+
+                        @if (devolucion.Estado == "En revisión")
+                        {
+                            <div class="alert alert-warning mt-3">
+                                El estudiante reportó que no recibió el depósito.
+                                Debes comprobar el movimiento bancario antes de
+                                autorizar otro intento.
+                            </div>
+
+                            <button class="btn btn-warning"
+                                    disabled="@Guardando"
+                                    @onclick="() => AutorizarNuevoIntento(devolucion.Id)">
+                                Autorizar nuevo intento de devolución
+                            </button>
+                        }
+                        else if (devolucion.EstadoConfirmacionEstudiante == "No recibida")
+                        {
+                            <div class="alert alert-warning mt-3">
+                                El estudiante reportó que no recibió el depósito.
+                                Revisa la transferencia anterior.
+                            </div>
+                        }
+
+                        @if (devolucion.MontoDevuelto <= 0)
+                        {
+                            <div class="alert alert-secondary mt-3">
+                                No hay un monto pendiente de devolución.
+                            </div>
+                        }
+                        else if (devolucion.Estado == "Pendiente de devolución")
+                        {
+                            <div class="mt-3">
+                                <label class="form-label">
+                                    Referencia de la transferencia
+                                </label>
+
+                                <input class="form-control"
+                                       @bind="ReferenciasIntento[devolucion.Id]"
+                                       placeholder="Escribe la referencia de la transferencia" />
+                            </div>
+
+                            <button class="btn btn-success mt-3"
+                                    disabled="@Guardando"
+                                    @onclick="() => RegistrarDevolucion(devolucion.Id)">
+                                Registrar devolución realizada
+                            </button>
+                        }
+                        else if (devolucion.Estado == "Devuelta")
+                        {
+                            <div class="alert alert-success mt-3">
+                                La devolución está registrada.
+                            </div>
+                        }
+
+                        <hr />
+
+                        <h6>Historial de intentos de devolución</h6>
+
+                        @if (HistorialIntentos.TryGetValue(devolucion.Id, out var intentos)
+                            && intentos.Count > 0)
+                        {
+                            @foreach (var intento in intentos)
+                            {
+                                <div class="border rounded p-3 mb-2">
+                                    <p class="mb-1">
+                                        <strong>Intento:</strong> #@intento.Id
+                                    </p>
+
+                                    <p class="mb-1">
+                                        <strong>Fecha:</strong>
+                                        @intento.FechaIntento.ToString("dd/MM/yyyy HH:mm")
+                                    </p>
+
+                                    <p class="mb-1">
+                                        <strong>Monto:</strong>
+                                        @intento.Monto.ToString("C")
+                                    </p>
+
+                                    <p class="mb-1">
+                                        <strong>Referencia:</strong>
+                                        @(string.IsNullOrWhiteSpace(intento.ReferenciaTransferencia)
+                                            ? "Sin referencia registrada"
+                                            : intento.ReferenciaTransferencia)
+                                    </p>
+
+                                    <p class="mb-1">
+                                        <strong>Resultado:</strong>
+                                        @intento.Estado
+                                    </p>
+
+                                    @if (!string.IsNullOrWhiteSpace(intento.Observaciones))
+                                    {
+                                        <p class="mb-0">
+                                            <strong>Observaciones:</strong>
+                                            @intento.Observaciones
+                                        </p>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-muted">
+                                Todavía no hay intentos registrados en el historial.
+                            </p>
+                        }
+
+                    </div>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private List<DevolucionDeposito> Devoluciones = new();
+
+    private Dictionary<int, CuentaBancaria> CuentasBancarias = new();
+
+    private Dictionary<int, List<IntentoDevolucion>> HistorialIntentos = new();
+
+    private Dictionary<int, string> ReferenciasIntento = new();
+
+    private bool Cargando = true;
+    private bool Guardando = false;
+    private string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Cargando = false;
+            return;
+        }
+
+        await CargarDevoluciones();
+    }
+
+    private async Task CargarDevoluciones()
+    {
+        Cargando = true;
+
+        Devoluciones = await Db.DevolucionesDepositos
+            .Include(d => d.Usuario)
+            .Include(d => d.Renta)
+                .ThenInclude(r => r!.Producto)
+            .OrderByDescending(d => d.FechaRegistro)
+            .ToListAsync();
+
+        var usuariosIds = Devoluciones
+            .Select(d => d.UsuarioId)
+            .Distinct()
+            .ToList();
+
+        CuentasBancarias = await Db.CuentasBancarias
+            .Where(c => usuariosIds.Contains(c.UsuarioId))
+            .ToDictionaryAsync(c => c.UsuarioId);
+
+        var devolucionesIds = Devoluciones
+            .Select(d => d.Id)
+            .ToList();
+
+        var todosLosIntentos = await Db.IntentosDevoluciones
+            .Where(i => devolucionesIds.Contains(i.DevolucionDepositoId))
+            .OrderByDescending(i => i.FechaIntento)
+            .ToListAsync();
+
+        HistorialIntentos = todosLosIntentos
+            .GroupBy(i => i.DevolucionDepositoId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(i => i.FechaIntento).ToList());
+
+        ReferenciasIntento = Devoluciones
+            .ToDictionary(
+                d => d.Id,
+                d => d.ReferenciaDevolucion ?? "");
+
+        Cargando = false;
+    }
+
+    private async Task RegistrarDevolucion(int devolucionId)
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Mensaje = "No tienes permisos para realizar esta acción.";
+            return;
+        }
+
+        if (Guardando)
+            return;
+
+        Guardando = true;
+
+        try
+        {
+            var devolucion = await Db.DevolucionesDepositos
+                .FirstOrDefaultAsync(d => d.Id == devolucionId);
+
+            if (devolucion == null ||
+                devolucion.Estado != "Pendiente de devolución" ||
+                devolucion.MontoDevuelto <= 0)
+            {
+                Mensaje = "La devolución no está disponible para registrar.";
+                return;
+            }
+
+            var referencia = ReferenciasIntento.TryGetValue(devolucionId, out var valor)
+                ? valor.Trim()
+                : "";
+
+            var intento = new IntentoDevolucion
+            {
+                DevolucionDepositoId = devolucion.Id,
+                Monto = devolucion.MontoDevuelto,
+                FechaIntento = DateTime.Now,
+                ReferenciaTransferencia = referencia,
+                Estado = "Registrada",
+                Observaciones = "El administrador registró el intento de devolución."
+            };
+
+            Db.IntentosDevoluciones.Add(intento);
+
+            devolucion.ReferenciaDevolucion = referencia;
+            devolucion.Estado = "Devuelta";
+            devolucion.FechaDevolucion = DateTime.Now;
+
+            await Db.SaveChangesAsync();
+
+            Mensaje = "La devolución y su intento quedaron registrados correctamente.";
+
+            await CargarDevoluciones();
+        }
+        catch
+        {
+            Mensaje = "Ocurrió un error al registrar la devolución.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+
+    private async Task AutorizarNuevoIntento(int devolucionId)
+    {
+        if (!Sesion.EstaLogueado ||
+            Sesion.UsuarioActual?.Rol != "Administrador")
+        {
+            Mensaje = "No tienes permisos para realizar esta acción.";
+            return;
+        }
+
+        if (Guardando)
+            return;
+
+        Guardando = true;
+
+        try
+        {
+            var devolucion = await Db.DevolucionesDepositos
+                .FirstOrDefaultAsync(d => d.Id == devolucionId);
+
+            if (devolucion == null ||
+                devolucion.Estado != "En revisión" ||
+                devolucion.EstadoConfirmacionEstudiante != "No recibida")
+            {
+                Mensaje = "El reporte no está disponible para autorizar otro intento.";
+                return;
+            }
+
+            var intentoAnterior = await Db.IntentosDevoluciones
+                .Where(i => i.DevolucionDepositoId == devolucionId)
+                .OrderByDescending(i => i.FechaIntento)
+                .FirstOrDefaultAsync();
+
+            if (intentoAnterior != null)
+            {
+                intentoAnterior.Estado = "Reportada como no recibida";
+                intentoAnterior.Observaciones =
+                    "El estudiante reportó que no recibió esta devolución. El administrador debe comprobar el movimiento bancario.";
+            }
+
+            devolucion.Estado = "Pendiente de devolución";
+            devolucion.EstadoConfirmacionEstudiante = "Pendiente";
+            devolucion.FechaConfirmacionEstudiante = null;
+
+            await Db.SaveChangesAsync();
+
+            Mensaje = "Se autorizó un nuevo intento. El intento anterior se conservó en el historial.";
+
+            await CargarDevoluciones();
+        }
+        catch
+        {
+            Mensaje = "Ocurrió un error al autorizar el nuevo intento.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+}

@@ -1,0 +1,255 @@
+@page "/recuperar-contrasena"
+
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+
+@inject UniRentDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>Recuperar contraseña - UniRent</PageTitle>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="card shadow-sm">
+                <div class="card-body p-4">
+
+                    <h2 class="text-center mb-3">
+                        Recuperar contraseña
+                    </h2>
+
+                    <p class="text-muted text-center">
+                        Recupera el acceso a tu cuenta de UniRent.
+                    </p>
+
+                    @if (Paso == 1)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Correo electrónico registrado
+                            </label>
+
+                            <input type="email"
+                                   class="form-control"
+                                   @bind="Correo"
+                                   placeholder="Escribe tu correo" />
+                        </div>
+
+                        <button class="btn btn-primary w-100"
+                                @onclick="GenerarCodigo">
+                            Generar código de demostración
+                        </button>
+                    }
+                    else if (Paso == 2)
+                    {
+                        <div class="alert alert-info">
+                            Código de demostración:
+                            <strong>@CodigoGenerado</strong>
+                        </div>
+
+                        <p class="text-muted">
+                            Este código se muestra en pantalla.
+                            No se envía ningún correo electrónico.
+                        </p>
+
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Código de verificación
+                            </label>
+
+                            <input class="form-control"
+                                   @bind="CodigoIngresado"
+                                   maxlength="6"
+                                   placeholder="Ingresa el código" />
+                        </div>
+
+                        <button class="btn btn-primary w-100"
+                                @onclick="VerificarCodigo">
+                            Verificar código
+                        </button>
+                    }
+                    else if (Paso == 3)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Nueva contraseña
+                            </label>
+
+                            <input type="password"
+                                   class="form-control"
+                                   @bind="NuevaContrasena" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Confirmar nueva contraseña
+                            </label>
+
+                            <input type="password"
+                                   class="form-control"
+                                   @bind="ConfirmarContrasena" />
+                        </div>
+
+                        <button class="btn btn-success w-100"
+                                @onclick="CambiarContrasena">
+                            Guardar nueva contraseña
+                        </button>
+                    }
+
+                    @if (!string.IsNullOrEmpty(Mensaje))
+                    {
+                        <div class="alert @ClaseMensaje mt-3">
+                            @Mensaje
+                        </div>
+                    }
+
+                    <div class="text-center mt-4">
+                        <a href="/login"
+                           class="text-decoration-none">
+                            Regresar a iniciar sesión
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int Paso = 1;
+
+    private string Correo = "";
+    private string CodigoGenerado = "";
+    private string CodigoIngresado = "";
+
+    private string NuevaContrasena = "";
+    private string ConfirmarContrasena = "";
+
+    private string Mensaje = "";
+    private string ClaseMensaje = "alert-danger";
+
+    private int UsuarioId;
+    private DateTime ExpiracionCodigo;
+
+    private readonly Random Aleatorio = new();
+
+    private async Task GenerarCodigo()
+    {
+        Mensaje = "";
+
+        if (string.IsNullOrWhiteSpace(Correo))
+        {
+            MostrarError("Escribe tu correo electrónico.");
+            return;
+        }
+
+        var usuario = await Db.Usuarios
+            .FirstOrDefaultAsync(u => u.Correo == Correo.Trim());
+
+        if (usuario == null)
+        {
+            MostrarError("No se encontró una cuenta con ese correo.");
+            return;
+        }
+
+        UsuarioId = usuario.Id;
+
+        CodigoGenerado = Aleatorio.Next(100000, 1000000).ToString();
+
+        ExpiracionCodigo = DateTime.Now.AddMinutes(5);
+
+        CodigoIngresado = "";
+
+        Paso = 2;
+
+        Mensaje = "Se generó el código de demostración.";
+        ClaseMensaje = "alert-success";
+    }
+
+    private void VerificarCodigo()
+    {
+        Mensaje = "";
+
+        if (DateTime.Now > ExpiracionCodigo)
+        {
+            MostrarError("El código ha expirado. Genera uno nuevo.");
+            Paso = 1;
+            return;
+        }
+
+        if (CodigoIngresado.Trim() != CodigoGenerado)
+        {
+            MostrarError("El código ingresado es incorrecto.");
+            return;
+        }
+
+        Paso = 3;
+
+        Mensaje = "Código verificado correctamente.";
+        ClaseMensaje = "alert-success";
+    }
+
+    private async Task CambiarContrasena()
+    {
+        Mensaje = "";
+
+        if (string.IsNullOrWhiteSpace(NuevaContrasena) ||
+            string.IsNullOrWhiteSpace(ConfirmarContrasena))
+        {
+            MostrarError("Completa ambos campos de contraseña.");
+            return;
+        }
+
+        if (NuevaContrasena.Length < 8)
+        {
+            MostrarError(
+                "La contraseña debe tener al menos 8 caracteres.");
+            return;
+        }
+
+        if (NuevaContrasena != ConfirmarContrasena)
+        {
+            MostrarError("Las contraseñas no coinciden.");
+            return;
+        }
+
+        var usuario = await Db.Usuarios
+            .FirstOrDefaultAsync(u => u.Id == UsuarioId);
+
+        if (usuario == null)
+        {
+            MostrarError("No se encontró la cuenta.");
+            return;
+        }
+
+        if (DateTime.Now > ExpiracionCodigo ||
+            string.IsNullOrWhiteSpace(CodigoGenerado) ||
+            CodigoIngresado.Trim() != CodigoGenerado)
+        {
+            MostrarError("La verificación ya no es válida.");
+            Paso = 1;
+            return;
+        }
+
+        usuario.Contrasena = NuevaContrasena;
+
+        await Db.SaveChangesAsync();
+
+        CodigoGenerado = "";
+        CodigoIngresado = "";
+
+        Mensaje = "Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión.";
+        ClaseMensaje = "alert-success";
+
+        Paso = 4;
+    }
+
+    private void MostrarError(string mensaje)
+    {
+        Mensaje = mensaje;
+        ClaseMensaje = "alert-danger";
+    }
+}

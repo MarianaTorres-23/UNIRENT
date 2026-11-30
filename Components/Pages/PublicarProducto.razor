@@ -1,0 +1,585 @@
+@page "/publicar-producto"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+
+<PageTitle>Publicar producto - UniRent</PageTitle>
+
+<div class="container py-5">
+
+    <div class="row justify-content-center">
+
+        <div class="col-md-8 col-lg-7">
+
+            <div class="card shadow-sm">
+
+                <div class="card-body p-4">
+
+                    <!-- ENCABEZADO -->
+
+                    <div class="text-center mb-4">
+
+                        <div style="font-size: 50px;">
+                            📦
+                        </div>
+
+                        <h2>Publicar producto</h2>
+
+                        <p class="text-muted">
+                            Registra un producto para que otros alumnos
+                            puedan rentarlo.
+                        </p>
+
+                    </div>
+
+
+                    <!-- NOMBRE -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Nombre del producto
+                        </label>
+
+                        <input type="text"
+                               class="form-control"
+                               placeholder="Ej. Calculadora científica"
+                               @bind="nombre" />
+
+                    </div>
+
+
+                    <!-- DESCRIPCIÓN -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Descripción
+                        </label>
+
+                        <textarea class="form-control"
+                                  rows="3"
+                                  placeholder="Describe el producto y su estado..."
+                                  @bind="descripcion">
+                        </textarea>
+
+                    </div>
+
+
+                    <!-- CATEGORÍA -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Categoría
+                        </label>
+
+                        <select class="form-select"
+                                @bind="categoria">
+
+                            <option value="">
+                                Selecciona una categoría
+                            </option>
+
+                            <option value="Calculadoras">
+                                Calculadoras
+                            </option>
+
+                            <option value="Libros">
+                                Libros
+                            </option>
+
+                            <option value="Computadoras">
+                                Computadoras
+                            </option>
+
+                            <option value="Electrónica">
+                                Electrónica
+                            </option>
+
+                            <option value="Otros">
+                                Otros
+                            </option>
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- PRECIO DE RENTA -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Precio de renta por semana
+                        </label>
+
+                        <div class="input-group">
+
+                            <span class="input-group-text">
+                                $
+                            </span>
+
+                            <input type="number"
+                                   class="form-control"
+                                   min="1"
+                                   step="0.01"
+                                   placeholder="Ej. 100"
+                                   @bind="precioRenta" />
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- VALOR ESTIMADO -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Valor estimado del producto
+                        </label>
+
+                        <div class="input-group">
+
+                            <span class="input-group-text">
+                                $
+                            </span>
+
+                            <input type="number"
+                                   class="form-control"
+                                   min="1"
+                                   step="0.01"
+                                   placeholder="Ej. 1200"
+                                   @bind="valorEstimado"
+                                   @bind:after="CalcularDeposito" />
+
+                        </div>
+
+                        <small class="text-muted">
+                            Ingresa cuánto cuesta aproximadamente
+                            el producto actualmente.
+                        </small>
+
+                    </div>
+
+
+                    <!-- DEPÓSITO RECOMENDADO -->
+
+                    <div class="card bg-light mb-4">
+
+                        <div class="card-body">
+
+                            <h5>
+                                <i class="bi bi-shield-check"></i>
+                                Depósito de seguridad
+                            </h5>
+
+                            <p class="text-muted">
+                                UniRent calcula una cantidad recomendada
+                                de acuerdo con el valor estimado del producto.
+                            </p>
+
+                            <div class="mb-2">
+
+                                <label class="form-label">
+                                    Depósito recomendado
+                                </label>
+
+                                <div class="input-group">
+
+                                    <span class="input-group-text">
+                                        $
+                                    </span>
+
+                                    <input type="text"
+                                           class="form-control"
+                                           value="@depositoSeguridad.ToString("0.00")"
+                                           readonly />
+
+                                </div>
+
+                            </div>
+
+                            <small class="text-muted">
+                                @PorcentajeDeposito% del valor estimado.
+                                Este depósito se contempla para cubrir
+                                posibles daños conforme a las condiciones
+                                de la renta.
+                            </small>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- UNIVERSIDAD -->
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            Universidad
+                        </label>
+
+                        <select class="form-select"
+                                @bind="universidadId">
+
+                            <option value="0">
+                                Selecciona una universidad
+                            </option>
+
+                            @foreach (var universidad in Universidades)
+                            {
+                                <option value="@universidad.Id">
+                                    @universidad.Nombre
+                                </option>
+                            }
+
+                        </select>
+
+                        <small class="text-muted">
+                            Selecciona la universidad a la que pertenece
+                            el producto.
+                        </small>
+
+                    </div>
+
+
+                    <!-- ICONO -->
+
+                    <div class="mb-4">
+
+                        <label class="form-label">
+                            Icono del producto
+                        </label>
+
+                        <select class="form-select"
+                                @bind="icono">
+
+                            <option value="">
+                                Selecciona un icono
+                            </option>
+
+                            <option value="bi bi-calculator">
+                                Calculadora
+                            </option>
+
+                            <option value="bi bi-book">
+                                Libro
+                            </option>
+
+                            <option value="bi bi-laptop">
+                                Computadora
+                            </option>
+
+                            <option value="bi bi-battery-charging">
+                                Electrónica
+                            </option>
+
+                            <option value="bi bi-box-seam">
+                                Otro
+                            </option>
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- FOTO -->
+
+                    <div class="mb-4">
+
+                        <label class="form-label">
+                            Foto del producto
+                        </label>
+
+                        <InputFile OnChange="SeleccionarFoto"
+                                   class="form-control" />
+
+                        <small class="text-muted">
+                            Puedes subir una foto del producto.
+                        </small>
+
+                    </div>
+
+
+                    <!-- ERROR -->
+
+                    @if (!string.IsNullOrEmpty(mensajeError))
+                    {
+                        <div class="alert alert-danger">
+                            @mensajeError
+                        </div>
+                    }
+
+
+                    <!-- ÉXITO -->
+
+                    @if (productoPublicado)
+                    {
+                        <div class="alert alert-success">
+
+                            <strong>
+                                ¡Producto publicado!
+                            </strong>
+
+                            <br />
+
+                            Tu producto ya está disponible en UniRent.
+
+                        </div>
+                    }
+
+
+                    <!-- BOTÓN -->
+
+                    <button class="btn btn-primary w-100"
+                            @onclick="GuardarProducto">
+
+                        Publicar producto
+
+                    </button>
+
+
+                    <!-- REGRESAR -->
+
+                    <div class="text-center mt-3">
+
+                        <a href="/productos"
+                           class="text-decoration-none">
+
+                            Ver productos disponibles
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+@code {
+
+    // DATOS DEL PRODUCTO
+
+    private string nombre = "";
+
+    private string descripcion = "";
+
+    private string categoria = "";
+
+    private decimal precioRenta;
+
+    private decimal valorEstimado;
+
+    private decimal depositoSeguridad;
+
+    private int universidadId;
+
+    private string icono = "";
+
+    private string foto = "";
+
+
+    // UNIVERSIDADES
+
+    private List<Universidad> Universidades = new();
+
+
+    // MENSAJES
+
+    private string mensajeError = "";
+
+    private bool productoPublicado = false;
+
+
+    // PORCENTAJE DEL DEPÓSITO
+
+    private decimal PorcentajeDeposito
+    {
+        get
+        {
+            if (valorEstimado <= 500)
+                return 20;
+
+            if (valorEstimado <= 1500)
+                return 30;
+
+            if (valorEstimado <= 3000)
+                return 40;
+
+            return 50;
+        }
+    }
+
+
+    // CARGAR UNIVERSIDADES
+
+    protected override async Task OnInitializedAsync()
+    {
+        Universidades = await Db.Universidades
+            .OrderBy(u => u.Nombre)
+            .ToListAsync();
+    }
+
+
+    // CALCULAR DEPÓSITO
+
+    private void CalcularDeposito()
+    {
+        if (valorEstimado <= 0)
+        {
+            depositoSeguridad = 0;
+            return;
+        }
+
+        depositoSeguridad =
+            Math.Round(
+                valorEstimado * PorcentajeDeposito / 100,
+                2);
+    }
+
+
+    // SELECCIONAR FOTO
+
+    private async Task SeleccionarFoto(InputFileChangeEventArgs e)
+    {
+        var archivo = e.File;
+
+        if (archivo == null)
+            return;
+
+        try
+        {
+            using var stream =
+                archivo.OpenReadStream(5 * 1024 * 1024);
+
+            using var memoryStream = new MemoryStream();
+
+            await stream.CopyToAsync(memoryStream);
+
+            foto = Convert.ToBase64String(
+                memoryStream.ToArray());
+        }
+        catch
+        {
+            foto = "";
+
+            mensajeError =
+                "No se pudo cargar la fotografía. Intenta con otra imagen.";
+        }
+    }
+
+
+    // GUARDAR PRODUCTO
+
+    private async Task GuardarProducto()
+    {
+        mensajeError = "";
+
+        productoPublicado = false;
+
+        CalcularDeposito();
+
+
+        // COMPROBAR SESIÓN
+
+        if (Sesion.UsuarioActual == null)
+        {
+            mensajeError =
+                "Debes iniciar sesión para publicar un producto.";
+
+            return;
+        }
+
+
+        // COMPROBAR CAMPOS
+
+        if (string.IsNullOrWhiteSpace(nombre) ||
+            string.IsNullOrWhiteSpace(descripcion) ||
+            string.IsNullOrWhiteSpace(categoria) ||
+            precioRenta <= 0 ||
+            valorEstimado <= 0 ||
+            universidadId <= 0 ||
+            string.IsNullOrWhiteSpace(icono))
+        {
+            mensajeError =
+                "Por favor completa todos los campos.";
+
+            return;
+        }
+
+
+        // CREAR PRODUCTO
+
+        var nuevoProducto = new Producto
+        {
+            Nombre = nombre,
+
+            Descripcion = descripcion,
+
+            Categoria = categoria,
+
+            PrecioRenta = precioRenta,
+
+            ValorEstimado = valorEstimado,
+
+            DepositoSeguridad = depositoSeguridad,
+
+            UniversidadId = universidadId,
+
+            Icono = icono,
+
+            Foto = foto,
+
+            UsuarioId = Sesion.UsuarioActual.Id
+        };
+
+
+        // GUARDAR EN SQL SERVER
+
+        Db.Productos.Add(nuevoProducto);
+
+        await Db.SaveChangesAsync();
+
+
+        // MOSTRAR ÉXITO
+
+        productoPublicado = true;
+
+
+        // LIMPIAR FORMULARIO
+
+        nombre = "";
+
+        descripcion = "";
+
+        categoria = "";
+
+        precioRenta = 0;
+
+        valorEstimado = 0;
+
+        depositoSeguridad = 0;
+
+        universidadId = 0;
+
+        icono = "";
+
+        foto = "";
+    }
+
+}

@@ -1,0 +1,382 @@
+﻿@page "/"
+
+<PageTitle>UniRent - Bienvenido</PageTitle>
+
+<div class="container-fluid p-0 theme-gold-home"
+     style="background-color:#111; color:#f5f5f5;">
+
+    <!-- BARRA DE NAVEGACIÓN -->
+    <nav class="navbar navbar-expand-lg px-4 py-3 mb-4"
+         style="background-color:#171717; border-bottom:2px solid #c9a227;">
+
+        <a class="navbar-brand d-flex align-items-center gap-2"
+           href="/">
+            <img src="images/UniRentLogo2.jpeg"
+                 alt="Logo UniRent"
+                 style="width:55px; height:55px; object-fit:contain;" />
+
+            <span class="fw-bold fs-3" style="color:#d4af37;">
+                UniRent
+            </span>
+        </a>
+
+        <div class="ms-auto d-flex gap-2">
+            <a href="/login"
+               class="btn btn-outline-warning px-3">
+                Iniciar sesión
+            </a>
+
+            <a href="/registro"
+               class="btn px-3 fw-bold"
+               style="background-color:#d4af37; color:#111;">
+                Registrarse
+            </a>
+        </div>
+
+    </nav>
+
+
+    <main class="container">
+
+        <!-- PRESENTACIÓN PRINCIPAL -->
+        <section class="rounded-4 p-4 p-md-5 mb-5"
+                 style="background:linear-gradient(120deg,#252525,#111); border:1px solid #c9a227;">
+
+            <div class="row align-items-center">
+
+                <div class="col-md-7">
+
+                    <p class="fw-bold mb-2" style="color:#d4af37;">
+                        BIENVENIDO A UNIRENT
+                    </p>
+
+                    <h1 class="display-4 fw-bold">
+                        Tus útiles, en un solo lugar.
+                    </h1>
+
+                    <p class="lead mt-3 text-light">
+                        Renta, compra y comparte útiles escolares
+                        con estudiantes de diferentes universidades.
+                    </p>
+
+                    <div class="d-flex flex-wrap gap-3 mt-4">
+
+                        <a href="/registro"
+                           class="btn btn-lg fw-bold px-4"
+                           style="background-color:#d4af37; color:#111;">
+                            Comenzar ahora
+                        </a>
+
+                        <a href="/login"
+                           class="btn btn-outline-light btn-lg px-4">
+                            Ya tengo una cuenta
+                        </a>
+
+                    </div>
+
+                </div>
+
+                <div class="col-md-5 text-center mt-4 mt-md-0">
+
+                    <img src="images/UniRentLogo2.jpeg"
+                         alt="Logo UniRent"
+                         class="img-fluid"
+                         style="max-width:320px; height:auto;" />
+
+                    <p class="mt-3 fw-semibold" style="color:#d4af37;">
+                        Renta • Compra • Comparte
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- QUIÉNES SOMOS -->
+        <section class="mb-5 p-4 rounded-4"
+                 style="background-color:#1b1b1b; border:1px solid #5c4a1c;">
+
+            <h2 class="fw-bold mb-3" style="color:#d4af37;">
+                ¿Quiénes somos?
+            </h2>
+
+            <p class="fs-5 text-light">
+                UniRent es una plataforma creada para facilitar el acceso
+                a materiales y herramientas escolares entre estudiantes
+                universitarios.
+            </p>
+
+            <p class="text-light">
+                Buscamos conectar a estudiantes que necesitan algún artículo
+                para sus actividades académicas con otros que pueden rentarlo
+                o ponerlo a la venta. De esta manera, promovemos el
+                aprovechamiento de los recursos y una comunidad universitaria
+                más conectada.
+            </p>
+
+        </section>
+
+
+        <!-- QUÉ OFRECEMOS -->
+        <section class="mb-5">
+
+            <h2 class="fw-bold mb-4 text-center" style="color:#d4af37;">
+                ¿Qué puedes encontrar en UniRent?
+            </h2>
+
+            <div class="row g-4">
+
+                <div class="col-md-4">
+                    <div class="h-100 rounded-4 p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <h3 style="color:#d4af37;">Calculadoras</h3>
+
+                        <p class="text-light">
+                            Calculadoras científicas y financieras
+                            para tus clases y actividades.
+                        </p>
+
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="h-100 rounded-4 p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <h3 style="color:#d4af37;">Libros</h3>
+
+                        <p class="text-light">
+                            Libros y materiales de apoyo que necesitas
+                            durante tus estudios.
+                        </p>
+
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="h-100 rounded-4 p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <h3 style="color:#d4af37;">Computadoras</h3>
+
+                        <p class="text-light">
+                            Laptops y equipos que pueden ayudarte
+                            con tus actividades académicas.
+                        </p>
+
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- UNIVERSIDADES -->
+        <section class="mb-5">
+
+            <h2 class="fw-bold mb-4 text-center" style="color:#d4af37;">
+                Una comunidad para estudiantes
+            </h2>
+
+            <p class="text-center text-light mb-4">
+                Encuentra artículos de estudiantes de distintas
+                instituciones educativas.
+            </p>
+
+            <div class="row g-4">
+
+                <div class="col-md-3">
+                    <div class="rounded-4 h-100 text-center p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <img src="images/UAA-LOGO.png"
+                             alt="Logo UAA"
+                             style="width:140px;height:140px;object-fit:contain;" />
+
+                        <h4 class="mt-3" style="color:#d4af37;">UAA</h4>
+
+                        <p class="text-light">
+                            Universidad Autónoma de Aguascalientes
+                        </p>
+
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="rounded-4 h-100 text-center p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <img src="images/ITA-LOGO.png"
+                             alt="Logo ITA"
+                             style="width:140px;height:140px;object-fit:contain;" />
+
+                        <h4 class="mt-3" style="color:#d4af37;">ITA</h4>
+
+                        <p class="text-light">
+                            Instituto Tecnológico de Aguascalientes
+                        </p>
+
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="rounded-4 h-100 text-center p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <img src="images/UPA-LOGO.jpg"
+                             alt="Logo UPA"
+                             style="width:140px;height:140px;object-fit:contain;" />
+
+                        <h4 class="mt-3" style="color:#d4af37;">UPA</h4>
+
+                        <p class="text-light">
+                            Universidad Politécnica de Aguascalientes
+                        </p>
+
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="rounded-4 h-100 text-center p-4"
+                         style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+                        <img src="images/ENA-LOGO.png"
+                             alt="Logo ENA"
+                             style="width:140px;height:140px;object-fit:contain;" />
+
+                        <h4 class="mt-3" style="color:#d4af37;">ENA</h4>
+
+                        <p class="text-light">
+                            Escuela Normal de Aguascalientes
+                        </p>
+
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- CÓMO FUNCIONA -->
+        <section class="rounded-4 p-4 p-md-5 mb-5"
+                 style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+            <h2 class="text-center fw-bold mb-5"
+                style="color:#d4af37;">
+                ¿Cómo funciona UniRent?
+            </h2>
+
+            <div class="row text-center g-4">
+
+                <div class="col-md-4">
+
+                    <h4 style="color:#d4af37;">
+                        1. Regístrate
+                    </h4>
+
+                    <p class="text-light">
+                        Crea tu cuenta y selecciona tu universidad.
+                    </p>
+
+                </div>
+
+                <div class="col-md-4">
+
+                    <h4 style="color:#d4af37;">
+                        2. Explora
+                    </h4>
+
+                    <p class="text-light">
+                        Busca los artículos escolares que necesitas.
+                    </p>
+
+                </div>
+
+                <div class="col-md-4">
+
+                    <h4 style="color:#d4af37;">
+                        3. Renta o vende
+                    </h4>
+
+                    <p class="text-light">
+                        Solicita una renta o publica tus propios productos.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="text-center mt-4">
+
+                <a href="/registro"
+                   class="btn btn-lg fw-bold px-5"
+                   style="background-color:#d4af37;color:#111;">
+                    Únete a UniRent
+                </a>
+
+            </div>
+
+        </section>
+
+
+        <!-- REDES SOCIALES -->
+        <section class="text-center rounded-4 p-4 mb-5"
+                 style="background-color:#1b1b1b; border:1px solid #c9a227;">
+
+            <h2 class="fw-bold mb-3" style="color:#d4af37;">
+                Síguenos en nuestras redes sociales
+            </h2>
+
+            <p class="text-light">
+                Encuéntranos como
+                <strong style="color:#d4af37;">UniRent</strong>
+            </p>
+
+            <div class="d-flex justify-content-center flex-wrap gap-4 mt-4">
+
+                <div>
+                    <h5 style="color:#d4af37;">Instagram</h5>
+                    <p class="text-light mb-0">@@UniRent</p>
+                </div>
+
+                <div>
+                    <h5 style="color:#d4af37;">Facebook</h5>
+                    <p class="text-light mb-0">UniRent</p>
+                </div>
+
+                <div>
+                    <h5 style="color:#d4af37;">TikTok</h5>
+                    <p class="text-light mb-0">@@UniRent</p>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="text-center py-4"
+            style="background-color:#171717; border-top:2px solid #c9a227;">
+
+        <h4 class="fw-bold" style="color:#d4af37;">
+            UniRent
+        </h4>
+
+        <p class="text-light mb-1">
+            Tus útiles, en un solo lugar.
+        </p>
+
+        <p class="text-secondary small mb-0">
+            © 2026 UniRent. Todos los derechos reservados.
+        </p>
+
+    </footer>
+
+</div>
