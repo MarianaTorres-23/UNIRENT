@@ -1,8 +1,11 @@
 ﻿@using proyecto_renta
+@using proyecto_renta.Models
+@using Microsoft.EntityFrameworkCore
 @implements IDisposable
 
 @inject UsuarioActualService Sesion
 @inject NavigationManager Navigation
+@inject IDbContextFactory<UniRentDbContext> DbFactory
 
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
@@ -21,42 +24,55 @@
 
     <nav class="nav flex-column">
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span>
-                Inicio
-            </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/productos">
-                <span class="bi bi-box-seam-fill" aria-hidden="true"></span>
-                Productos
-            </NavLink>
-        </div>
-
         @if (Sesion.UsuarioActual != null)
         {
+            <div class="px-3 py-3">
+                <div class="d-flex align-items-center">
+                    <span class="bi bi-person-circle me-2"
+                          aria-hidden="true"></span>
+                    <span>Hola, @Sesion.UsuarioActual.Nombre</span>
+                </div>
+            </div>
+
             @if (Sesion.UsuarioActual.Rol == "Administrador")
             {
+                <div class="px-3 pt-2 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Operación
+                    </span>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                        <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span>
+                        Inicio
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/productos">
+                        <span class="bi bi-box-seam-fill" aria-hidden="true"></span>
+                        Productos
+                    </NavLink>
+                </div>
+
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/administrar-rentas">
                         <span class="bi bi-arrow-left-right" aria-hidden="true"></span>
-                        Administrar rentas
+                        Gestionar rentas
                     </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Pagos y cuentas
+                    </span>
                 </div>
 
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/pagos-propietarios">
                         <span class="bi bi-cash-stack" aria-hidden="true"></span>
-                        Pagos a propietarios
-                    </NavLink>
-                </div>
-
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/verificar-cuentas-bancarias">
-                        <span class="bi bi-bank" aria-hidden="true"></span>
-                        Verificar cuentas bancarias
+                        Pagos propietarios
                     </NavLink>
                 </div>
 
@@ -68,26 +84,120 @@
                 </div>
 
                 <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/verificar-cuentas-bancarias">
+                        <span class="bi bi-bank" aria-hidden="true"></span>
+                        Verificar cuentas
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/configurar-cuenta-unirent">
                         <span class="bi bi-bank2" aria-hidden="true"></span>
-                        Config. Cuenta
+                        Cuenta UniRent
                     </NavLink>
                 </div>
 
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/administrar-devoluciones">
                         <span class="bi bi-arrow-counterclockwise" aria-hidden="true"></span>
-                        Admin. devoluciones
+                        Devoluciones
                     </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Comunicación
+                    </span>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/mensajes-administrativos">
+                        <span class="bi bi-chat-square-text-fill" aria-hidden="true"></span>
+                        Mensajes
+
+                        @if (mensajesAdministrativosSinLeer > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger ms-2">
+                                @(mensajesAdministrativosSinLeer > 99 ? "99+" : mensajesAdministrativosSinLeer)
+                            </span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Cuenta
+                    </span>
+                </div>
+
+                <div class="nav-item px-3">
+                    <button class="nav-link btn btn-link text-start w-100"
+                            @onclick="CerrarSesion">
+                        <span class="bi bi-box-arrow-right" aria-hidden="true"></span>
+                        Cerrar sesión
+                    </button>
                 </div>
             }
             else
             {
+                <div class="px-3 pt-2 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Explorar
+                    </span>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                        <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span>
+                        Inicio
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/productos">
+                        <span class="bi bi-box-seam-fill" aria-hidden="true"></span>
+                        Productos
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="@($"/mi-perfil/{Sesion.UsuarioActual.Id}")">
+                        <span class="bi bi-person-circle" aria-hidden="true"></span>
+                        Mi perfil
+                    </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Mis productos
+                    </span>
+                </div>
+
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/publicar-producto">
                         <span class="bi bi-plus-circle-fill" aria-hidden="true"></span>
                         Publicar producto
                     </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/solicitudes-recibidas">
+                        <span class="bi bi-clipboard-check-fill" aria-hidden="true"></span>
+                        Solicitudes
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/administrar-rentas">
+                        <span class="bi bi-arrow-left-right" aria-hidden="true"></span>
+                        Gestionar rentas
+                    </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Mis rentas
+                    </span>
                 </div>
 
                 <div class="nav-item px-3">
@@ -98,65 +208,98 @@
                 </div>
 
                 <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/solicitudes-recibidas">
-                        <span class="bi bi-clipboard-check-fill" aria-hidden="true"></span>
-                        Solicitudes recibidas
-                    </NavLink>
-                </div>
-
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/administrar-rentas">
-                        <span class="bi bi-arrow-left-right" aria-hidden="true"></span>
-                        Administrar rentas
-                    </NavLink>
-                </div>
-
-                <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/mis-ganancias">
                         <span class="bi bi-cash-stack" aria-hidden="true"></span>
-                        Mis ganancias
+                        Ganancias
                     </NavLink>
                 </div>
 
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/mis-devoluciones">
                         <span class="bi bi-wallet2" aria-hidden="true"></span>
-                        Mis devoluciones
+                        Devoluciones
                     </NavLink>
                 </div>
 
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/mi-cuenta-bancaria">
                         <span class="bi bi-bank" aria-hidden="true"></span>
-                        Mi cuenta bancaria
+                        Mi cuenta
                     </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Comunicación
+                    </span>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/mensajes">
+                        <span class="bi bi-chat-dots-fill" aria-hidden="true"></span>
+                        Mensajes
+
+                        @if (mensajesSinLeer > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger ms-2">
+                                @(mensajesSinLeer > 99 ? "99+" : mensajesSinLeer)
+                            </span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/soporte-unirent">
+                        <span class="bi bi-headset" aria-hidden="true"></span>
+                        Soporte UniRent
+
+                        @if (mensajesAdministrativosSinLeer > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger ms-2">
+                                @(mensajesAdministrativosSinLeer > 99 ? "99+" : mensajesAdministrativosSinLeer)
+                            </span>
+                        }
+                    </NavLink>
+                </div>
+
+                <div class="px-3 pt-3 pb-1">
+                    <span class="small text-uppercase text-secondary fw-semibold">
+                        Cuenta
+                    </span>
                 </div>
 
                 <div class="nav-item px-3">
                     <NavLink class="nav-link" href="/eliminar-cuenta">
                         <span class="bi bi-person-x-fill" aria-hidden="true"></span>
-                        Eliminar mi cuenta
+                        Eliminar cuenta
                     </NavLink>
                 </div>
-            }
 
-            <div class="nav-item px-3">
-                <div class="nav-link">
-                    <span class="bi bi-person-circle" aria-hidden="true"></span>
-                    Hola, @Sesion.UsuarioActual.Nombre
+                <div class="nav-item px-3">
+                    <button class="nav-link btn btn-link text-start w-100"
+                            @onclick="CerrarSesion">
+                        <span class="bi bi-box-arrow-right" aria-hidden="true"></span>
+                        Cerrar sesión
+                    </button>
                 </div>
-            </div>
-
-            <div class="nav-item px-3">
-                <button class="nav-link btn btn-link text-start w-100"
-                        @onclick="CerrarSesion">
-                    <span class="bi bi-box-arrow-right" aria-hidden="true"></span>
-                    Cerrar sesión
-                </button>
-            </div>
+            }
         }
         else
         {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                    <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span>
+                    Inicio
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/productos">
+                    <span class="bi bi-box-seam-fill" aria-hidden="true"></span>
+                    Productos
+                </NavLink>
+            </div>
+
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="/registro">
                     <span class="bi bi-person-plus-fill" aria-hidden="true"></span>
@@ -176,15 +319,136 @@
 </div>
 
 @code {
+    private int mensajesSinLeer = 0;
+    private int mensajesAdministrativosSinLeer = 0;
 
-    protected override void OnInitialized()
+    private CancellationTokenSource cancellationTokenSource = new();
+
+    protected override async Task OnInitializedAsync()
     {
         Sesion.CambioSesion += ActualizarMenu;
+
+        await ActualizarContadores();
+
+        _ = ActualizarContadoresPeriodicamenteAsync(
+            cancellationTokenSource.Token);
+    }
+
+    private async Task ActualizarContadores()
+    {
+        await ActualizarContadorMensajes();
+        await ActualizarContadorMensajesAdministrativos();
+    }
+
+    private async Task ActualizarContadorMensajes()
+    {
+        var usuario = Sesion.UsuarioActual;
+
+        if (usuario == null || usuario.Rol == "Administrador")
+        {
+            mensajesSinLeer = 0;
+            return;
+        }
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            mensajesSinLeer = await db.MensajesChat
+                .AsNoTracking()
+                .CountAsync(m =>
+                    !m.Leido &&
+                    m.UsuarioId != usuario.Id &&
+                    m.Renta != null &&
+                    (
+                        m.Renta.UsuarioId == usuario.Id ||
+                        (m.Renta.Producto != null &&
+                         m.Renta.Producto.UsuarioId == usuario.Id)
+                    ) &&
+                    (
+                        m.Renta.Estado == "Aceptada" ||
+                        m.Renta.Estado == "En curso" ||
+                        m.Renta.Estado == "Finalizada"
+                    ));
+        }
+        catch (Exception)
+        {
+            // Se conserva el último contador si ocurre un error temporal.
+        }
+    }
+
+    private async Task ActualizarContadorMensajesAdministrativos()
+    {
+        var usuario = Sesion.UsuarioActual;
+
+        if (usuario == null)
+        {
+            mensajesAdministrativosSinLeer = 0;
+            return;
+        }
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            if (usuario.Rol == "Administrador")
+            {
+                mensajesAdministrativosSinLeer =
+                    await db.MensajesAdministrativos
+                        .AsNoTracking()
+                        .CountAsync(m =>
+                            !m.Leido &&
+                            m.UsuarioId != usuario.Id &&
+                            m.ConversacionAdministrativa != null &&
+                            m.ConversacionAdministrativa.Activa);
+            }
+            else
+            {
+                mensajesAdministrativosSinLeer =
+                    await db.MensajesAdministrativos
+                        .AsNoTracking()
+                        .CountAsync(m =>
+                            !m.Leido &&
+                            m.UsuarioId != usuario.Id &&
+                            m.ConversacionAdministrativa != null &&
+                            m.ConversacionAdministrativa.PropietarioId == usuario.Id &&
+                            m.ConversacionAdministrativa.Activa);
+            }
+        }
+        catch (Exception)
+        {
+            // Se conserva el último contador si ocurre un error temporal.
+        }
+    }
+
+    private async Task ActualizarContadoresPeriodicamenteAsync(
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromSeconds(5));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await ActualizarContadores();
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // El componente se está cerrando.
+        }
     }
 
     private void ActualizarMenu()
     {
-        InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            await ActualizarContadores();
+            StateHasChanged();
+        });
     }
 
     private void CerrarSesion()
@@ -196,5 +460,8 @@
     public void Dispose()
     {
         Sesion.CambioSesion -= ActualizarMenu;
+
+        cancellationTokenSource.Cancel();
+        cancellationTokenSource.Dispose();
     }
 }

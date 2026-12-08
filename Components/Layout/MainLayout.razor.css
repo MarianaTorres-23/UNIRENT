@@ -1,14 +1,15 @@
 .page {
-    position: relative;
     display: flex;
-    flex-direction: column;
-}
-
-main {
-    flex: 1;
+    flex-direction: row;
+    min-height: 100vh;
+    width: 100%;
 }
 
 .sidebar {
+    flex: 0 0 250px;
+    width: 250px;
+    min-width: 0;
+    min-height: 100vh;
     background: linear-gradient(180deg,
         #3a2a10 0%,
         #5c4316 12%,
@@ -16,71 +17,20 @@ main {
         #b68b2c 50%,
         #8a6a1b 72%,
         #4d3712 100%);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
 }
 
-.top-row {
-    background-color: #f7f7f7;
-    border-bottom: 1px solid #d6d5d5;
-    justify-content: flex-end;
-    height: 3.5rem;
-    display: flex;
-    align-items: center;
+main {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 0;
 }
 
-    .top-row ::deep a, .top-row ::deep .btn-link {
-        white-space: nowrap;
-        margin-left: 1.5rem;
-        text-decoration: none;
-    }
-
-    .top-row ::deep a:hover, .top-row ::deep .btn-link:hover {
-        text-decoration: underline;
-    }
-
-    .top-row ::deep a:first-child {
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-@media (max-width: 640.98px) {
-    .top-row {
-        justify-content: space-between;
-    }
-
-    .top-row ::deep a, .top-row ::deep .btn-link {
-        margin-left: 0;
-    }
-}
-
-@media (min-width: 641px) {
-    .page {
-        flex-direction: row;
-    }
-
-    .sidebar {
-        width: 250px;
-        height: 100vh;
-        position: sticky;
-        top: 0;
-    }
-
-    .top-row {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-    }
-
-    .top-row.auth ::deep a:first-child {
-        flex: 1;
-        text-align: right;
-        width: 0;
-    }
-
-    .top-row, article {
-        padding-left: 2rem !important;
-        padding-right: 1.5rem !important;
-    }
+.content {
+    width: 100%;
+    min-width: 0;
+    padding: 1.5rem !important;
+    box-sizing: border-box;
 }
 
 #blazor-error-ui {
@@ -91,15 +41,50 @@ main {
     box-sizing: border-box;
     display: none;
     left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    padding: 0.6rem 1.25rem 0.7rem;
     position: fixed;
     width: 100%;
     z-index: 1000;
 }
 
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
+
+/* Tablets */
+@media (min-width: 641px) and (max-width: 991.98px) {
+    .sidebar {
+        flex-basis: 220px;
+        width: 220px;
     }
+
+    .content {
+        padding: 1.25rem !important;
+    }
+}
+
+/* Celulares */
+@media (max-width: 640.98px) {
+    .page {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        flex: 0 0 auto;
+        width: 100%;
+        min-height: auto;
+        position: relative;
+    }
+
+    main {
+        width: 100%;
+        flex: 1 1 auto;
+    }
+
+    .content {
+        padding: 1rem !important;
+    }
+}

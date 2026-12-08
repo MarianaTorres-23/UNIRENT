@@ -1,0 +1,192 @@
+@page "/soporte-unirent"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta
+@using proyecto_renta.Models
+
+@inject IDbContextFactory<UniRentDbContext> DbFactory
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Comunicación con UniRent</PageTitle>
+
+<div class="container py-5">
+
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-7">
+
+            <div class="card shadow"
+                 style="background:#111;color:white;border:1px solid #d4af37;">
+
+                <div class="card-body p-4">
+
+                    <h3 class="text-center mb-3"
+                        style="color:#d4af37;">
+                        Comunicación con UniRent
+                    </h3>
+
+                    <p class="text-center" style="color:#bbb;">
+                        Este espacio está destinado a resolver dudas y
+                        situaciones relacionadas con tus pagos y transferencias.
+                    </p>
+
+                    <hr style="border-color:#444;" />
+
+                    @if (cargando)
+                    {
+                        <div class="text-center p-4">
+                            <p style="color:#d4af37;">
+                                Preparando tu conversación...
+                            </p>
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(error))
+                    {
+                        <div class="alert alert-danger">
+                            @error
+                        </div>
+
+                        <button class="btn btn-warning w-100"
+                                @onclick="IniciarConversacion">
+                            Intentar nuevamente
+                        </button>
+                    }
+                    else if (conversacionId > 0)
+                    {
+                        <div class="text-center py-3">
+
+                            <h5 style="color:#d4af37;">
+                                Tu canal de atención está disponible
+                            </h5>
+
+                            <p style="color:#bbb;">
+                                Puedes enviar mensajes al administrador
+                                y consultar las respuestas dentro de esta conversación.
+                            </p>
+
+                            <button class="btn btn-warning px-4"
+                                    @onclick="AbrirChat">
+                                Abrir conversación
+                            </button>
+
+                        </div>
+                    }
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+    private int conversacionId;
+    private bool cargando = true;
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado || Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (Sesion.UsuarioActual.Rol == "Administrador")
+        {
+            Navigation.NavigateTo("/mensajes-administrativos");
+            return;
+        }
+
+        await IniciarConversacion();
+    }
+
+    private async Task IniciarConversacion()
+    {
+        cargando = true;
+        error = "";
+
+        try
+        {
+            if (!Sesion.EstaLogueado || Sesion.UsuarioActual == null)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            int usuarioId = Sesion.UsuarioActual.Id;
+
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var conversacion = await db.ConversacionesAdministrativas
+                .FirstOrDefaultAsync(c => c.PropietarioId == usuarioId);
+
+            if (conversacion == null)
+            {
+                conversacion = new ConversacionAdministrativa
+                {
+                    PropietarioId = usuarioId,
+                    FechaCreacion = DateTime.Now,
+                    Activa = true
+                };
+
+                db.ConversacionesAdministrativas.Add(conversacion);
+
+                await db.SaveChangesAsync();
+            }
+            else if (!conversacion.Activa)
+            {
+                conversacion.Activa = true;
+                await db.SaveChangesAsync();
+            }
+
+            conversacionId = conversacion.Id;
+        }
+        catch (DbUpdateException)
+        {
+            try
+            {
+                using var db = await DbFactory.CreateDbContextAsync();
+
+                var existente = await db.ConversacionesAdministrativas
+                    .FirstOrDefaultAsync(c =>
+                        c.PropietarioId == Sesion.UsuarioActual!.Id);
+
+                if (existente != null)
+                {
+                    existente.Activa = true;
+                    await db.SaveChangesAsync();
+                    conversacionId = existente.Id;
+                }
+                else
+                {
+                    error = "No fue posible crear la conversación. Intenta nuevamente.";
+                }
+            }
+            catch
+            {
+                error = "Ocurrió un problema al preparar tu conversación.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al iniciar soporte: " + ex.Message);
+            error = "No fue posible conectar con el servicio de atención.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void AbrirChat()
+    {
+        if (conversacionId > 0)
+        {
+            Navigation.NavigateTo(
+                $"/chat-administrativo/{conversacionId}");
+        }
+    }
+}

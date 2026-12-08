@@ -1,0 +1,349 @@
+@page "/mi-perfil/{UsuarioId:int}"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta
+@using proyecto_renta.Models
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Mi perfil - UniRent</PageTitle>
+
+<div class="container mt-4">
+
+    @if (cargando)
+    {
+        <div class="text-center p-5">
+            <p>Cargando tu perfil...</p>
+        </div>
+    }
+    else if (propietario == null)
+    {
+        <div class="alert alert-warning text-center">
+            <h4>Perfil no disponible</h4>
+            <p>No fue posible cargar tu información.</p>
+        </div>
+    }
+    else
+    {
+        <!-- ENCABEZADO -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2>Mi perfil</h2>
+                <p class="text-muted">
+                    Consulta tu información y tus publicaciones.
+                </p>
+            </div>
+
+            <a href="/productos" class="btn btn-outline-secondary">
+                Ver productos
+            </a>
+        </div>
+
+        <!-- INFORMACIÓN PERSONAL -->
+        <div class="card shadow-sm mb-4"
+             style="background-color:#111;color:white;border:1px solid rgba(212,175,55,0.4);">
+
+            <div class="card-body text-center p-4">
+
+                <div class="mb-3">
+                    <i class="bi bi-person-circle"
+                       style="font-size:75px;color:#d4af37;"></i>
+                </div>
+
+                <h2 style="color:#d4af37;">
+                    @propietario.Nombre @propietario.Apellidos
+                </h2>
+
+                <p class="text-muted mb-2">
+                    @(propietario.Universidad?.Nombre ?? "Universidad no registrada")
+                </p>
+
+                <span class="badge bg-secondary">
+                    Mi cuenta UniRent
+                </span>
+
+            </div>
+        </div>
+
+        <!-- RESUMEN -->
+        <div class="row mb-4">
+
+            <div class="col-md-6 mb-3">
+                <div class="card h-100"
+                     style="background-color:#171717;color:white;border:1px solid rgba(212,175,55,0.3);">
+
+                    <div class="card-body text-center">
+                        <i class="bi bi-box-seam"
+                           style="font-size:35px;color:#d4af37;"></i>
+
+                        <h3 class="mt-2">@Productos.Count</h3>
+
+                        <p class="text-muted mb-0">
+                            Productos publicados
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <div class="card h-100"
+                     style="background-color:#171717;color:white;border:1px solid rgba(212,175,55,0.3);">
+
+                    <div class="card-body text-center">
+                        <i class="bi bi-mortarboard"
+                           style="font-size:35px;color:#d4af37;"></i>
+
+                        <h5 class="mt-3">
+                            Mi universidad
+                        </h5>
+
+                        <p class="text-muted mb-0">
+                            @(propietario.Universidad?.Nombre ?? "No registrada")
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+
+        <!-- MIS PRODUCTOS -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+
+            <div>
+                <h3>Mis productos</h3>
+                <p class="text-muted">
+                    Consulta tus publicaciones y el estado de cada una.
+                </p>
+            </div>
+
+            <a href="/publicar-producto"
+               class="btn btn-warning">
+                <i class="bi bi-plus-circle"></i>
+                Publicar producto
+            </a>
+
+        </div>
+
+        @if (Productos.Any())
+        {
+            <div class="row">
+
+                @foreach (var producto in Productos)
+                {
+                    <div class="col-md-4 mb-4">
+
+                        <div class="card h-100 shadow-sm"
+                             style="background-color:#171717;color:white;border:1px solid rgba(212,175,55,0.3);">
+
+                            <div class="card-body">
+
+                                <!-- IMAGEN -->
+                                <div class="text-center mb-3">
+
+                                    @if (!string.IsNullOrWhiteSpace(producto.Foto))
+                                    {
+                                        <img src="data:image/jpeg;base64,@producto.Foto"
+                                             alt="@producto.Nombre"
+                                             style="width:180px;height:150px;object-fit:contain;"
+                                             class="img-fluid rounded" />
+                                    }
+                                    else
+                                    {
+                                        <div style="font-size:55px;color:#d4af37;">
+                                            <i class="@producto.Icono"></i>
+                                        </div>
+                                    }
+
+                                </div>
+
+                                <!-- DATOS -->
+                                <h5 style="color:#d4af37;">
+                                    @producto.Nombre
+                                </h5>
+
+                                <p class="text-muted">
+                                    @producto.Descripcion
+                                </p>
+
+                                <div class="mb-2">
+                                    <span class="badge bg-secondary">
+                                        @producto.Categoria
+                                    </span>
+                                </div>
+
+                                <!-- ESTADO DEL PRODUCTO -->
+                                <div class="mb-3">
+                                    <small class="text-muted d-block mb-1">
+                                        Estado del producto:
+                                    </small>
+
+                                    <span class="badge @ObtenerClaseEstado(producto.Id)">
+                                        @ObtenerEstadoProducto(producto.Id)
+                                    </span>
+                                </div>
+
+                                <!-- PRECIO -->
+                                <p class="mb-3">
+                                    <small class="text-muted">
+                                        Precio de renta
+                                    </small>
+
+                                    <strong class="d-block">
+                                        $@producto.PrecioRenta / semana
+                                    </strong>
+                                </p>
+
+                                <!-- VER PRODUCTO -->
+                                <a class="btn btn-outline-warning w-100 mb-2"
+                                   href="@($"/producto/{Uri.EscapeDataString(producto.Nombre)}")">
+                                    Ver producto
+                                </a>
+
+                                <!-- EDITAR PRODUCTO -->
+                                <a class="btn btn-warning w-100"
+                                   href="@($"/editar-producto/{producto.Id}")">
+                                    <i class="bi bi-pencil-square"></i>
+                                    Editar producto
+                                </a>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+                }
+
+            </div>
+        }
+        else
+        {
+            <div class="card text-center p-5"
+                 style="background-color:#171717;color:white;border:1px solid rgba(212,175,55,0.3);">
+
+                <i class="bi bi-box-seam"
+                   style="font-size:50px;color:#d4af37;"></i>
+
+                <h5 class="mt-3">
+                    Todavía no tienes productos publicados
+                </h5>
+
+                <p class="text-muted">
+                    Cuando publiques un producto, aparecerá aquí.
+                </p>
+
+                <a href="/publicar-producto"
+                   class="btn btn-warning mt-2">
+                    Publicar mi primer producto
+                </a>
+
+            </div>
+        }
+
+    }
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int UsuarioId { get; set; }
+
+    private Usuario? propietario;
+
+    private List<Producto> Productos = new();
+
+    private Dictionary<int, string> EstadosProductos = new();
+
+    private bool cargando = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        cargando = true;
+
+        // VERIFICAR SESIÓN
+        if (Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        // EVITAR CONSULTAR EL PERFIL PRIVADO DE OTRO USUARIO
+        if (Sesion.UsuarioActual.Id != UsuarioId)
+        {
+            Navigation.NavigateTo(
+                $"/mi-perfil/{Sesion.UsuarioActual.Id}",
+                replace: true);
+
+            return;
+        }
+
+        // CARGAR INFORMACIÓN DEL USUARIO
+        propietario = await Db.Usuarios
+            .Include(u => u.Universidad)
+            .FirstOrDefaultAsync(u =>
+                u.Id == UsuarioId && u.Activa);
+
+        if (propietario != null)
+        {
+            // CARGAR SUS PRODUCTOS
+            Productos = await Db.Productos
+                .Where(p => p.UsuarioId == UsuarioId)
+                .ToListAsync();
+
+            // OBTENER LAS RENTAS DE SUS PRODUCTOS
+            var idsProductos = Productos
+                .Select(p => p.Id)
+                .ToList();
+
+            var rentas = await Db.Rentas
+                .Where(r => idsProductos.Contains(r.ProductoId))
+                .OrderByDescending(r => r.Id)
+                .ToListAsync();
+
+            // CONSERVAR EL ESTADO DE LA RENTA MÁS RECIENTE
+            EstadosProductos = rentas
+                .GroupBy(r => r.ProductoId)
+                .ToDictionary(
+                    grupo => grupo.Key,
+                    grupo => grupo.First().Estado
+                );
+        }
+
+        cargando = false;
+    }
+
+    // MOSTRAR ESTADO DEL PRODUCTO
+    private string ObtenerEstadoProducto(int productoId)
+    {
+        if (!EstadosProductos.TryGetValue(productoId, out var estado))
+        {
+            return "Disponible";
+        }
+
+        return estado switch
+        {
+            "Aceptada" => "Apartado",
+            "En curso" => "En renta",
+            "Finalizada" => "Finalizado",
+            _ => "Disponible"
+        };
+    }
+
+    // COLOR DEL ESTADO
+    private string ObtenerClaseEstado(int productoId)
+    {
+        return ObtenerEstadoProducto(productoId) switch
+        {
+            "Disponible" => "bg-success",
+            "Apartado" => "bg-warning text-dark",
+            "En renta" => "bg-info text-dark",
+            "Finalizado" => "bg-secondary",
+            _ => "bg-secondary"
+        };
+    }
+}

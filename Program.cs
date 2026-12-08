@@ -4,18 +4,20 @@ using proyecto_renta.Components;
 using proyecto_renta.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
 builder.Services.AddScoped<UsuarioActualService>();
-builder.Services.AddDbContext<UniRentDbContext>(options =>
+
+builder.Services.AddDbContextFactory<UniRentDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// añadir servicios al contenedor
+// Añadir servicios al contenedor
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
 
-// configurar la canalizacion de solicitudes HTTP
+// Configurar la canalización de solicitudes HTTP
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -35,4 +37,3 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
-

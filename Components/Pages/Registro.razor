@@ -1,9 +1,13 @@
 @page "/registro"
+
 @rendermode InteractiveServer
 
 @using Microsoft.EntityFrameworkCore
 @using proyecto_renta.Models
+
 @inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
 
 <PageTitle>Registro - UniRent</PageTitle>
 
@@ -134,20 +138,22 @@
                     {
                         <div class="alert alert-success">
 
-                            <strong>¡Registro exitoso! 🎉</strong>
+                            <strong>¡Registro exitoso!</strong>
 
                             <br />
 
                             Tu cuenta de UniRent fue creada correctamente.
+                            Estamos preparando tu acceso.
 
                         </div>
                     }
 
                     <!-- BOTÓN REGISTRARSE -->
                     <button class="btn btn-primary w-100 mt-2"
-                            @onclick="Registrar">
+                            @onclick="Registrar"
+                            disabled="@procesando">
 
-                        Crear mi cuenta
+                        @(procesando ? "Creando cuenta..." : "Crear mi cuenta")
 
                     </button>
 
@@ -178,37 +184,32 @@
 
 @code {
 
-    // datos del usuario
+    // Datos del usuario
 
     private string nombre = "";
-
     private string apellidos = "";
-
     private string correo = "";
-
     private string universidad = "";
-
     private string contrasena = "";
-
     private string confirmarContrasena = "";
 
-
-    // mensajes
+    // Mensajes
 
     private string mensajeError = "";
-
     private bool registroExitoso = false;
+    private bool procesando = false;
 
-
-    // registrar usuario
+    // Registrar usuario
 
     private async Task Registrar()
     {
+        if (procesando)
+            return;
+
         mensajeError = "";
         registroExitoso = false;
 
-
-        // comprobar campos vacios
+        // Comprobar campos vacíos
 
         if (string.IsNullOrWhiteSpace(nombre) ||
             string.IsNullOrWhiteSpace(apellidos) ||
@@ -221,8 +222,7 @@
             return;
         }
 
-
-        // comprobar contraseñas
+        // Comprobar contraseñas
 
         if (contrasena != confirmarContrasena)
         {
@@ -230,8 +230,7 @@
             return;
         }
 
-
-        // comprobar longitud
+        // Comprobar longitud
 
         if (contrasena.Length < 6)
         {
@@ -240,66 +239,81 @@
             return;
         }
 
+        procesando = true;
 
-        // comprobar si el correo ya existe
-
-        var usuarioExistente = await Db.Usuarios
-            .FirstOrDefaultAsync(u => u.Correo == correo);
-
-        if (usuarioExistente != null)
+        try
         {
-            mensajeError = "Ya existe una cuenta con ese correo.";
-            return;
-        }
+            // Comprobar si el correo ya existe
 
+            var usuarioExistente = await Db.Usuarios
+                .FirstOrDefaultAsync(u => u.Correo == correo.Trim());
 
-        // buscar universidad
-
-        var universidadExistente = await Db.Universidades
-            .FirstOrDefaultAsync(u => u.Nombre == universidad);
-
-
-        // si no existe, crearla
-
-        if (universidadExistente == null)
-        {
-            universidadExistente = new Universidad
+            if (usuarioExistente != null)
             {
-                Nombre = universidad
+                mensajeError = "Ya existe una cuenta con ese correo.";
+                return;
+            }
+
+            // Buscar universidad
+
+            var universidadExistente = await Db.Universidades
+                .FirstOrDefaultAsync(u =>
+                    u.Nombre == universidad.Trim());
+
+            // Si no existe, crearla
+
+            if (universidadExistente == null)
+            {
+                universidadExistente = new Universidad
+                {
+                    Nombre = universidad.Trim()
+                };
+
+                Db.Universidades.Add(universidadExistente);
+
+                await Db.SaveChangesAsync();
+            }
+
+            // Crear usuario
+
+            var nuevoUsuario = new Usuario
+            {
+                Nombre = nombre.Trim(),
+                Apellidos = apellidos.Trim(),
+                Correo = correo.Trim(),
+                Contrasena = contrasena,
+                UniversidadId = universidadExistente.Id,
+                Universidad = universidadExistente,
+                Rol = "Usuario"
             };
 
-            Db.Universidades.Add(universidadExistente);
+            Db.Usuarios.Add(nuevoUsuario);
 
             await Db.SaveChangesAsync();
+
+            // Iniciar sesión automáticamente
+
+            Sesion.IniciarSesion(nuevoUsuario);
+
+            registroExitoso = true;
+
+            // Esperar brevemente para mostrar el mensaje
+
+            await Task.Delay(700);
+
+            // Enviar al catálogo de productos
+
+            Navigation.NavigateTo("/productos");
         }
-
-
-        // crear usuario 
-        var nuevoUsuario = new Usuario
+        catch (Exception)
         {
-            Nombre = nombre,
-            Apellidos = apellidos,
-            Correo = correo,
-            Contrasena = contrasena,
-            UniversidadId = universidadExistente.Id
-        };
-
-
-        Db.Usuarios.Add(nuevoUsuario);
-
-        await Db.SaveChangesAsync();
-
-        registroExitoso = true;
-
-
-        // limpiar formulario
-
-        nombre = "";
-        apellidos = "";
-        correo = "";
-        universidad = "";
-        contrasena = "";
-        confirmarContrasena = "";
+            mensajeError =
+                "Ocurrió un error al crear la cuenta. Inténtalo nuevamente.";
+        }
+        finally
+        {
+            procesando = false;
+        }
     }
 
 }

@@ -1,4 +1,11 @@
 ﻿@page "/"
+@rendermode InteractiveServer
+
+@using proyecto_renta
+@implements IDisposable
+
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
 
 <PageTitle>UniRent - Bienvenido</PageTitle>
 
@@ -20,17 +27,49 @@
             </span>
         </a>
 
-        <div class="ms-auto d-flex gap-2">
-            <a href="/login"
-               class="btn btn-outline-warning px-3">
-                Iniciar sesión
-            </a>
+        <div class="ms-auto d-flex gap-2 align-items-center flex-wrap">
 
-            <a href="/registro"
-               class="btn px-3 fw-bold"
-               style="background-color:#d4af37; color:#111;">
-                Registrarse
-            </a>
+            @if (Sesion.EstaLogueado)
+            {
+                <span class="text-light">
+                    Hola, @Sesion.UsuarioActual!.Nombre
+                </span>
+
+                @if (Sesion.UsuarioActual.Rol == "Administrador")
+                {
+                    <a href="/administrar-rentas"
+                       class="btn btn-outline-warning px-3">
+                        Panel de administración
+                    </a>
+                }
+                else
+                {
+                    <a href="/productos"
+                       class="btn btn-outline-warning px-3">
+                        Ver productos
+                    </a>
+                }
+
+                <button class="btn px-3 fw-bold"
+                        style="background-color:#d4af37; color:#111;"
+                        @onclick="CerrarSesion">
+                    Cerrar sesión
+                </button>
+            }
+            else
+            {
+                <a href="/login"
+                   class="btn btn-outline-warning px-3">
+                    Iniciar sesión
+                </a>
+
+                <a href="/registro"
+                   class="btn px-3 fw-bold"
+                   style="background-color:#d4af37; color:#111;">
+                    Registrarse
+                </a>
+            }
+
         </div>
 
     </nav>
@@ -61,16 +100,38 @@
 
                     <div class="d-flex flex-wrap gap-3 mt-4">
 
-                        <a href="/registro"
-                           class="btn btn-lg fw-bold px-4"
-                           style="background-color:#d4af37; color:#111;">
-                            Comenzar ahora
-                        </a>
+                        @if (Sesion.EstaLogueado)
+                        {
+                            @if (Sesion.UsuarioActual!.Rol == "Administrador")
+                            {
+                                <a href="/administrar-rentas"
+                                   class="btn btn-lg fw-bold px-4"
+                                   style="background-color:#d4af37; color:#111;">
+                                    Ir al panel
+                                </a>
+                            }
+                            else
+                            {
+                                <a href="/productos"
+                                   class="btn btn-lg fw-bold px-4"
+                                   style="background-color:#d4af37; color:#111;">
+                                    Explorar productos
+                                </a>
+                            }
+                        }
+                        else
+                        {
+                            <a href="/registro"
+                               class="btn btn-lg fw-bold px-4"
+                               style="background-color:#d4af37; color:#111;">
+                                Comenzar ahora
+                            </a>
 
-                        <a href="/login"
-                           class="btn btn-outline-light btn-lg px-4">
-                            Ya tengo una cuenta
-                        </a>
+                            <a href="/login"
+                               class="btn btn-outline-light btn-lg px-4">
+                                Ya tengo una cuenta
+                            </a>
+                        }
 
                     </div>
 
@@ -313,11 +374,33 @@
 
             <div class="text-center mt-4">
 
-                <a href="/registro"
-                   class="btn btn-lg fw-bold px-5"
-                   style="background-color:#d4af37;color:#111;">
-                    Únete a UniRent
-                </a>
+                @if (Sesion.EstaLogueado)
+                {
+                    @if (Sesion.UsuarioActual!.Rol == "Administrador")
+                    {
+                        <a href="/administrar-rentas"
+                           class="btn btn-lg fw-bold px-5"
+                           style="background-color:#d4af37;color:#111;">
+                            Ir al panel de administración
+                        </a>
+                    }
+                    else
+                    {
+                        <a href="/productos"
+                           class="btn btn-lg fw-bold px-5"
+                           style="background-color:#d4af37;color:#111;">
+                            Explorar productos
+                        </a>
+                    }
+                }
+                else
+                {
+                    <a href="/registro"
+                       class="btn btn-lg fw-bold px-5"
+                       style="background-color:#d4af37;color:#111;">
+                        Únete a UniRent
+                    </a>
+                }
 
             </div>
 
@@ -374,9 +457,32 @@
         </p>
 
         <p class="text-secondary small mb-0">
-            © 2026 UniRent. Todos los derechos reservados.
+            ©️ 2026 UniRent. Todos los derechos reservados.
         </p>
 
     </footer>
 
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Sesion.CambioSesion += ActualizarPagina;
+    }
+
+    private void ActualizarPagina()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void CerrarSesion()
+    {
+        Sesion.CerrarSesion();
+        Navigation.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        Sesion.CambioSesion -= ActualizarPagina;
+    }
+}

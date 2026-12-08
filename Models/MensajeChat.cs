@@ -19,4 +19,6 @@ public class MensajeChat
     public string Mensaje { get; set; } = string.Empty;
 
     public DateTime FechaEnvio { get; set; } = DateTime.Now;
+
+    public bool Leido { get; set; } = false;
 }

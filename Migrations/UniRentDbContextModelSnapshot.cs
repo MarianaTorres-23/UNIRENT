@@ -22,6 +22,34 @@ namespace proyecto_renta.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("proyecto_renta.Models.ConversacionAdministrativa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaUltimoMensaje")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PropietarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropietarioId")
+                        .IsUnique();
+
+                    b.ToTable("ConversacionesAdministrativas");
+                });
+
             modelBuilder.Entity("proyecto_renta.Models.CuentaBancaria", b =>
                 {
                     b.Property<int>("Id")
@@ -196,6 +224,40 @@ namespace proyecto_renta.Migrations
                     b.ToTable("IntentosDevoluciones");
                 });
 
+            modelBuilder.Entity("proyecto_renta.Models.MensajeAdministrativo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConversacionAdministrativaId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaEnvio")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Leido")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Mensaje")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversacionAdministrativaId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("MensajesAdministrativos");
+                });
+
             modelBuilder.Entity("proyecto_renta.Models.MensajeChat", b =>
                 {
                     b.Property<int>("Id")
@@ -206,6 +268,9 @@ namespace proyecto_renta.Migrations
 
                     b.Property<DateTime>("FechaEnvio")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("Leido")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Mensaje")
                         .IsRequired()
@@ -524,6 +589,17 @@ namespace proyecto_renta.Migrations
                     b.ToTable("Usuarios");
                 });
 
+            modelBuilder.Entity("proyecto_renta.Models.ConversacionAdministrativa", b =>
+                {
+                    b.HasOne("proyecto_renta.Models.Usuario", "Propietario")
+                        .WithMany()
+                        .HasForeignKey("PropietarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Propietario");
+                });
+
             modelBuilder.Entity("proyecto_renta.Models.CuentaBancaria", b =>
                 {
                     b.HasOne("proyecto_renta.Models.Usuario", "Usuario")
@@ -563,6 +639,25 @@ namespace proyecto_renta.Migrations
                         .IsRequired();
 
                     b.Navigation("DevolucionDeposito");
+                });
+
+            modelBuilder.Entity("proyecto_renta.Models.MensajeAdministrativo", b =>
+                {
+                    b.HasOne("proyecto_renta.Models.ConversacionAdministrativa", "ConversacionAdministrativa")
+                        .WithMany()
+                        .HasForeignKey("ConversacionAdministrativaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("proyecto_renta.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConversacionAdministrativa");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("proyecto_renta.Models.MensajeChat", b =>

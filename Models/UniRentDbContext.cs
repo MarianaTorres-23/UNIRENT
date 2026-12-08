@@ -20,6 +20,10 @@ public class UniRentDbContext : DbContext
     public DbSet<DevolucionDeposito> DevolucionesDepositos { get; set; }
     public DbSet<IntentoDevolucion> IntentosDevoluciones { get; set; }
 
+    // COMUNICACIÓN ADMINISTRATIVA
+    public DbSet<ConversacionAdministrativa> ConversacionesAdministrativas { get; set; }
+    public DbSet<MensajeAdministrativo> MensajesAdministrativos { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -55,24 +59,19 @@ public class UniRentDbContext : DbContext
             .Property(p => p.MontoPropietario).HasPrecision(10, 2);
 
         modelBuilder.Entity<PagoPropietario>()
-            .Property(p => p.NombreTitularDestino)
-            .HasMaxLength(150);
+            .Property(p => p.NombreTitularDestino).HasMaxLength(150);
 
         modelBuilder.Entity<PagoPropietario>()
-            .Property(p => p.BancoDestino)
-            .HasMaxLength(100);
+            .Property(p => p.BancoDestino).HasMaxLength(100);
 
         modelBuilder.Entity<PagoPropietario>()
-            .Property(p => p.CLABEDestino)
-            .HasMaxLength(18);
+            .Property(p => p.CLABEDestino).HasMaxLength(18);
 
         modelBuilder.Entity<PagoPropietario>()
-            .Property(p => p.ReferenciaTransferencia)
-            .HasMaxLength(150);
+            .Property(p => p.ReferenciaTransferencia).HasMaxLength(150);
 
         modelBuilder.Entity<PagoPropietario>()
-            .Property(p => p.ObservacionesAdministrativas)
-            .HasMaxLength(500);
+            .Property(p => p.ObservacionesAdministrativas).HasMaxLength(500);
 
         // DEVOLUCIONES DE DEPÓSITO
         modelBuilder.Entity<DevolucionDeposito>()
@@ -135,7 +134,7 @@ public class UniRentDbContext : DbContext
             .HasIndex(c => c.UsuarioId)
             .IsUnique();
 
-        // MENSAJES DEL CHAT
+        // MENSAJES DEL CHAT DE RENTAS
         modelBuilder.Entity<MensajeChat>()
             .HasOne(m => m.Renta)
             .WithMany()
@@ -181,5 +180,29 @@ public class UniRentDbContext : DbContext
         modelBuilder.Entity<DevolucionDeposito>()
             .HasIndex(d => d.RentaId)
             .IsUnique();
+
+        // CONVERSACIONES ADMINISTRATIVAS
+        modelBuilder.Entity<ConversacionAdministrativa>()
+            .HasOne(c => c.Propietario)
+            .WithMany()
+            .HasForeignKey(c => c.PropietarioId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ConversacionAdministrativa>()
+            .HasIndex(c => c.PropietarioId)
+            .IsUnique();
+
+        // MENSAJES ADMINISTRATIVOS
+        modelBuilder.Entity<MensajeAdministrativo>()
+            .HasOne(m => m.ConversacionAdministrativa)
+            .WithMany()
+            .HasForeignKey(m => m.ConversacionAdministrativaId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<MensajeAdministrativo>()
+            .HasOne(m => m.Usuario)
+            .WithMany()
+            .HasForeignKey(m => m.UsuarioId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

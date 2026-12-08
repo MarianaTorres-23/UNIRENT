@@ -1,24 +1,29 @@
 @page "/chat-renta/{RentaId:int}"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
 
 @using Microsoft.EntityFrameworkCore
 @using proyecto_renta.Models
-@inject UniRentDbContext Db
+
+@inject IDbContextFactory<UniRentDbContext> DbFactory
 @inject UsuarioActualService Sesion
 @inject NavigationManager Navigation
-
-@rendermode InteractiveServer
 
 <PageTitle>Chat de renta - UniRent</PageTitle>
 
 <div class="container py-4">
-    <h3>Chat de renta</h3>
-    <p class="text-muted">
+
+    <h3 style="color:#d4af37;">Chat de renta</h3>
+
+    <p style="color:#aaa;">
         Aquí podrás acordar la entrega y devolución del producto.
     </p>
 
     @if (Cargando)
     {
-        <p>Cargando conversación...</p>
+        <div class="text-center p-4" style="color:#d4af37;">
+            Cargando conversación...
+        </div>
     }
     else if (!Autorizado)
     {
@@ -35,20 +40,59 @@
     }
     else
     {
-        <div class="card">
-            <div class="card-header">
-                <strong>@RentaActual.Producto?.Nombre</strong>
-                <div class="small text-muted">
-                    Conversación entre el dueño y quien renta
+        <div class="card"
+             style="background:#111; border:1px solid #d4af37; color:white;">
+
+            <!-- ENCABEZADO DEL CHAT -->
+
+            <div class="card-header"
+                 style="background:#171717; border-bottom:1px solid #d4af37;">
+
+                <div class="d-flex align-items-center gap-3">
+
+                    <div class="rounded-circle d-flex align-items-center justify-content-center"
+                         style="width:45px;
+                                height:45px;
+                                min-width:45px;
+                                background:#493b12;
+                                color:#d4af37;">
+
+                        <i class="bi bi-person-fill fs-4"></i>
+
+                    </div>
+
+                    <div>
+                        <strong style="color:#d4af37;">
+                            @NombreContacto
+                        </strong>
+
+                        <div class="small" style="color:#aaa;">
+                            Sobre: @RentaActual.Producto?.Nombre
+                        </div>
+                    </div>
+
                 </div>
+
+                @if (MensajesNuevos > 0)
+                {
+                    <div class="mt-2 small" style="color:#d4af37;">
+                        Tienes @MensajesNuevos mensaje(s) nuevo(s).
+                    </div>
+                }
+
             </div>
 
+            <!-- MENSAJES -->
+
             <div class="card-body"
-                 style="min-height:300px; max-height:450px; overflow-y:auto;">
+                 style="min-height:300px;
+                        max-height:450px;
+                        overflow-y:auto;
+                        background:#090909;">
 
                 @if (Mensajes.Count == 0)
                 {
-                    <p class="text-muted text-center">
+                    <p class="text-center mt-5" style="color:#aaa;">
                         Todavía no hay mensajes. Inicia la conversación.
                     </p>
                 }
@@ -59,63 +103,135 @@
                         bool EsMio =
                             mensaje.UsuarioId == Sesion.UsuarioActual!.Id;
 
-                        <div class="mb-3 d-flex @(EsMio ? "justify-content-end" : "justify-content-start")">
+                        <div class="mb-3 d-flex
+                            @(EsMio ? "justify-content-end" : "justify-content-start")"
+                             @key="mensaje.Id">
+
                             <div class="p-3 rounded"
-                                 style="max-width:80%; background-color:@(EsMio ? "#dbeafe" : "#f1f1f1");">
+                                 style="max-width:80%;
+                                        min-width:150px;
+                                        background:@(EsMio ? "#493b12" : "#222");
+                                        color:white;
+                                        border:1px solid @(EsMio ? "#d4af37" : "#444");">
 
-                                <div class="small fw-bold">
+                                <div class="small fw-bold mb-1"
+                                     style="color:#d4af37;">
+
                                     @(EsMio ? "Tú" : mensaje.Usuario?.Nombre)
+
                                 </div>
 
-                                <div>@mensaje.Mensaje</div>
+                                <div style="white-space:pre-wrap;
+                                            overflow-wrap:anywhere;">
+                                    @mensaje.Mensaje
+                                </div>
 
-                                <div class="small text-muted text-end mt-1">
+                                <div class="small text-end mt-2"
+                                     style="color:#bbb;">
+
                                     @mensaje.FechaEnvio.ToString("dd/MM/yyyy HH:mm")
+
+                                    @if (EsMio)
+                                    {
+                                        <span class="ms-1"
+                                              style="color:@(mensaje.Leido ? "#d4af37" : "#aaa");">
+
+                                            @(mensaje.Leido ? "✓✓ Leído" : "✓ Enviado")
+
+                                        </span>
+                                    }
+
                                 </div>
+
                             </div>
                         </div>
                     }
                 }
+
             </div>
 
-            <div class="card-footer">
+            <!-- ESCRIBIR MENSAJES -->
+
+            <div class="card-footer"
+                 style="background:#171717;
+                        border-top:1px solid #d4af37;">
+
                 <div class="input-group">
+
                     <input class="form-control"
+                           style="background:#222;
+                                  color:white;
+                                  border:1px solid #555;"
                            @bind="NuevoMensaje"
                            @bind:event="oninput"
+                           @onkeydown="ManejarTecla"
                            maxlength="1000"
-                           placeholder="Escribe un mensaje..." />
+                           placeholder="Escribe un mensaje..."
+                           disabled="@Enviando" />
 
-                    <button class="btn btn-primary"
+                    <button class="btn"
+                            style="background:#d4af37;
+                                   color:black;
+                                   font-weight:bold;"
                             @onclick="EnviarMensaje"
-                            disabled="@string.IsNullOrWhiteSpace(NuevoMensaje)">
-                        Enviar
+                            disabled="@(Enviando || string.IsNullOrWhiteSpace(NuevoMensaje))">
+
+                        @(Enviando ? "Enviando..." : "Enviar")
+
                     </button>
+
                 </div>
 
-                <button class="btn btn-link btn-sm mt-2"
-                        @onclick="CargarMensajes">
-                    Actualizar conversación
-                </button>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+
+                    <small style="color:#aaa;">
+                        Mantén una comunicación respetuosa.
+                    </small>
+
+                    <button class="btn btn-sm btn-outline-warning"
+                            @onclick="ActualizarManualmente"
+                            disabled="@Actualizando">
+
+                        @(Actualizando ? "Actualizando..." : "Actualizar conversación")
+
+                    </button>
+
+                </div>
+
             </div>
+
         </div>
     }
 
     <button class="btn btn-outline-secondary mt-3"
             @onclick="Regresar">
+
         Regresar
+
     </button>
+
 </div>
 
 @code {
+
     [Parameter]
     public int RentaId { get; set; }
 
     private Renta? RentaActual;
+
     private List<MensajeChat> Mensajes = new();
+
     private string NuevoMensaje = string.Empty;
+
     private bool Cargando = true;
+
     private bool Autorizado = false;
+
+    private bool Enviando = false;
+
+    private bool Actualizando = false;
+
+    private int MensajesNuevos = 0;
 
     private readonly string[] EstadosConChat =
     {
@@ -123,6 +239,17 @@
         "En curso",
         "Finalizada"
     };
+
+    private readonly CancellationTokenSource cancellationTokenSource = new();
+
+    private readonly SemaphoreSlim bloqueoCarga = new(1, 1);
+
+    private Task? tareaActualizacion;
+
+    private string NombreContacto =>
+        RentaActual?.UsuarioId == Sesion.UsuarioActual?.Id
+            ? RentaActual?.Producto?.Usuario?.Nombre ?? "Propietario"
+            : RentaActual?.Usuario?.Nombre ?? "Usuario";
 
     protected override async Task OnInitializedAsync()
     {
@@ -133,51 +260,119 @@
         }
 
         await CargarMensajes();
+
+        if (Autorizado)
+        {
+            tareaActualizacion = ActualizarPeriodicamenteAsync(
+                cancellationTokenSource.Token);
+        }
     }
 
     private async Task CargarMensajes()
     {
-        Cargando = true;
+        await bloqueoCarga.WaitAsync();
 
-        int usuarioId = Sesion.UsuarioActual?.Id ?? 0;
-
-        RentaActual = await Db.Rentas
-            .Include(r => r.Producto)
-            .FirstOrDefaultAsync(r => r.Id == RentaId);
-
-        if (RentaActual == null)
+        try
         {
-            Autorizado = false;
-            Mensajes.Clear();
-            Cargando = false;
-            return;
+            if (Sesion.UsuarioActual == null)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            int usuarioId = Sesion.UsuarioActual.Id;
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            RentaActual = await db.Rentas
+                .Include(r => r.Producto)
+                    .ThenInclude(p => p!.Usuario)
+                .Include(r => r.Usuario)
+                .FirstOrDefaultAsync(r => r.Id == RentaId);
+
+            if (RentaActual == null)
+            {
+                Autorizado = false;
+                Mensajes.Clear();
+                return;
+            }
+
+            int propietarioId = RentaActual.Producto?.UsuarioId ?? 0;
+
+            bool esParticipante =
+                RentaActual.UsuarioId == usuarioId ||
+                propietarioId == usuarioId;
+
+            bool estadoPermitido =
+                EstadosConChat.Contains(RentaActual.Estado);
+
+            Autorizado = esParticipante && estadoPermitido;
+
+            if (!Autorizado)
+            {
+                Mensajes.Clear();
+                return;
+            }
+
+            Mensajes = await db.MensajesChat
+                .Where(m => m.RentaId == RentaId)
+                .Include(m => m.Usuario)
+                .OrderBy(m => m.FechaEnvio)
+                .ToListAsync();
+
+            // Identificar mensajes recibidos que todavía no se han leído.
+
+            var mensajesPendientes = Mensajes
+                .Where(m => m.UsuarioId != usuarioId && !m.Leido)
+                .ToList();
+
+            MensajesNuevos = mensajesPendientes.Count;
+
+            // Marcar los mensajes recibidos como leídos.
+
+            if (mensajesPendientes.Count > 0)
+            {
+                foreach (var mensaje in mensajesPendientes)
+                {
+                    mensaje.Leido = true;
+                }
+
+                await db.SaveChangesAsync();
+            }
         }
-
-        int propietarioId = RentaActual.Producto?.UsuarioId ?? 0;
-
-        bool EsParticipante =
-            RentaActual.UsuarioId == usuarioId ||
-            propietarioId == usuarioId;
-
-        bool EstadoPermitido =
-            EstadosConChat.Contains(RentaActual.Estado);
-
-        Autorizado = EsParticipante && EstadoPermitido;
-
-        if (!Autorizado)
+        finally
         {
-            Mensajes.Clear();
+            bloqueoCarga.Release();
             Cargando = false;
-            return;
         }
+    }
 
-        Mensajes = await Db.MensajesChat
-            .Where(m => m.RentaId == RentaId)
-            .Include(m => m.Usuario)
-            .OrderBy(m => m.FechaEnvio)
-            .ToListAsync();
+    private async Task ActualizarPeriodicamenteAsync(
+        CancellationToken cancellationToken)
+    {
+        using var temporizador = new PeriodicTimer(
+            TimeSpan.FromSeconds(3));
 
-        Cargando = false;
+        try
+        {
+            while (await temporizador.WaitForNextTickAsync(cancellationToken))
+            {
+                try
+                {
+                    await CargarMensajes();
+
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception)
+                {
+                    // Se conserva la conversación si ocurre un error temporal.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Se detiene la actualización al salir del chat.
+        }
     }
 
     private async Task EnviarMensaje()
@@ -185,54 +380,102 @@
         if (Sesion.UsuarioActual == null ||
             !Autorizado ||
             RentaActual == null ||
-            string.IsNullOrWhiteSpace(NuevoMensaje))
+            string.IsNullOrWhiteSpace(NuevoMensaje) ||
+            Enviando)
         {
             return;
         }
 
-        int usuarioId = Sesion.UsuarioActual.Id;
+        Enviando = true;
 
-        var rentaValidada = await Db.Rentas
-            .Include(r => r.Producto)
-            .FirstOrDefaultAsync(r => r.Id == RentaId);
-
-        if (rentaValidada == null)
+        try
         {
-            Autorizado = false;
-            Mensajes.Clear();
+            int usuarioId = Sesion.UsuarioActual.Id;
+
+            string contenido = NuevoMensaje.Trim();
+
+            if (contenido.Length == 0 || contenido.Length > 1000)
+            {
+                return;
+            }
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            var rentaValidada = await db.Rentas
+                .Include(r => r.Producto)
+                .FirstOrDefaultAsync(r => r.Id == RentaId);
+
+            if (rentaValidada == null)
+            {
+                Autorizado = false;
+                Mensajes.Clear();
+                return;
+            }
+
+            int propietarioId = rentaValidada.Producto?.UsuarioId ?? 0;
+
+            bool esParticipante =
+                rentaValidada.UsuarioId == usuarioId ||
+                propietarioId == usuarioId;
+
+            bool estadoPermitido =
+                EstadosConChat.Contains(rentaValidada.Estado);
+
+            if (!esParticipante || !estadoPermitido)
+            {
+                Autorizado = false;
+                Mensajes.Clear();
+                return;
+            }
+
+            var mensaje = new MensajeChat
+            {
+                RentaId = RentaId,
+                UsuarioId = usuarioId,
+                Mensaje = contenido,
+                FechaEnvio = DateTime.Now,
+                Leido = false
+            };
+
+            db.MensajesChat.Add(mensaje);
+
+            await db.SaveChangesAsync();
+
+            NuevoMensaje = string.Empty;
+
+            await CargarMensajes();
+        }
+        finally
+        {
+            Enviando = false;
+        }
+    }
+
+    private async Task ManejarTecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await EnviarMensaje();
+        }
+    }
+
+    private async Task ActualizarManualmente()
+    {
+        if (Actualizando)
+        {
             return;
         }
 
-        int propietarioId = rentaValidada.Producto?.UsuarioId ?? 0;
+        Actualizando = true;
 
-        bool EsParticipante =
-            rentaValidada.UsuarioId == usuarioId ||
-            propietarioId == usuarioId;
-
-        bool EstadoPermitido =
-            EstadosConChat.Contains(rentaValidada.Estado);
-
-        if (!EsParticipante || !EstadoPermitido)
+        try
         {
-            Autorizado = false;
-            Mensajes.Clear();
-            return;
+            await CargarMensajes();
         }
-
-        var mensaje = new MensajeChat
+        finally
         {
-            RentaId = RentaId,
-            UsuarioId = usuarioId,
-            Mensaje = NuevoMensaje.Trim(),
-            FechaEnvio = DateTime.Now
-        };
-
-        Db.MensajesChat.Add(mensaje);
-        await Db.SaveChangesAsync();
-
-        NuevoMensaje = string.Empty;
-
-        await CargarMensajes();
+            Actualizando = false;
+        }
     }
 
     private void Regresar()
@@ -245,5 +488,25 @@
         {
             Navigation.NavigateTo("/mis-rentas");
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await cancellationTokenSource.CancelAsync();
+
+        if (tareaActualizacion != null)
+        {
+            try
+            {
+                await tareaActualizacion;
+            }
+            catch (OperationCanceledException)
+            {
+                // Actualización cancelada.
+            }
+        }
+
+        cancellationTokenSource.Dispose();
+        bloqueoCarga.Dispose();
     }
 }

@@ -1,0 +1,390 @@
+@page "/mensajes"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+
+@inject IDbContextFactory<UniRentDbContext> DbFactory
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Mensajes - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <div class="mb-4">
+        <h3 style="color:#d4af37;">
+            <i class="bi bi-chat-dots-fill me-2"></i>
+            Mensajes
+        </h3>
+
+        <p style="color:#aaa;">
+            Consulta tus conversaciones con otros usuarios de UniRent.
+        </p>
+    </div>
+
+    @if (Cargando)
+    {
+        <div class="text-center p-5" style="color:#d4af37;">
+            Cargando conversaciones...
+        </div>
+    }
+    else if (Sesion.UsuarioActual?.Rol == "Administrador")
+    {
+        <div class="card p-4"
+             style="background:#111;
+                    color:white;
+                    border:1px solid #d4af37;">
+
+            <i class="bi bi-chat-square-text fs-1 mb-3"
+               style="color:#d4af37;"></i>
+
+            <h5>Comunicación de administración</h5>
+
+            <p style="color:#aaa;">
+                Este apartado mostrará las conversaciones de las rentas.
+                La comunicación directa entre propietarios y administración
+                se incorporará mediante un módulo independiente.
+            </p>
+
+        </div>
+    }
+    else if (Conversaciones.Count == 0)
+    {
+        <div class="card text-center p-5"
+             style="background:#111;
+                    color:white;
+                    border:1px solid #333;">
+
+            <i class="bi bi-chat-square-dots fs-1 mb-3"
+               style="color:#d4af37;"></i>
+
+            <h5>No tienes conversaciones todavía</h5>
+
+            <p style="color:#aaa;">
+                Cuando tengas una renta aceptada, en curso o finalizada,
+                podrás comunicarte con la otra persona desde aquí.
+            </p>
+
+            <div>
+                <a href="/productos"
+                   class="btn mt-2"
+                   style="background:#d4af37;color:black;">
+                    Explorar productos
+                </a>
+            </div>
+
+        </div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center mb-3">
+
+            <span style="color:#aaa;">
+                @Conversaciones.Count conversación(es)
+            </span>
+
+            @if (TotalNoLeidos > 0)
+            {
+                <span class="badge rounded-pill"
+                      style="background:#d4af37;color:black;">
+                    @TotalNoLeidos sin leer
+                </span>
+            }
+
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+
+            @foreach (var conversacion in Conversaciones)
+            {
+                <a href="@($"/chat-renta/{conversacion.RentaId}")"
+                   class="text-decoration-none"
+                   @key="conversacion.RentaId">
+
+                    <div class="card p-3"
+                         style="background:#111;
+                                color:white;
+                                border:1px solid @(conversacion.NoLeidos > 0 ? "#d4af37" : "#333");
+                                transition:0.2s;">
+
+                        <div class="d-flex align-items-center gap-3">
+
+                            <div class="rounded-circle d-flex align-items-center justify-content-center"
+                                 style="width:52px;
+                                        height:52px;
+                                        min-width:52px;
+                                        background:#493b12;
+                                        color:#d4af37;">
+
+                                <i class="bi bi-person-fill fs-3"></i>
+
+                            </div>
+
+                            <div class="flex-grow-1" style="min-width:0;">
+
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+
+                                    <strong style="color:#d4af37;">
+                                        @conversacion.NombreContacto
+                                    </strong>
+
+                                    @if (conversacion.FechaUltimoMensaje.HasValue)
+                                    {
+                                        <small style="color:#888; white-space:nowrap;">
+                                            @conversacion.FechaUltimoMensaje.Value.ToString("dd/MM/yyyy HH:mm")
+                                        </small>
+                                    }
+
+                                </div>
+
+                                <div class="small mb-1" style="color:#aaa;">
+                                    @conversacion.ProductoNombre
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+
+                                    <div class="text-truncate"
+                                         style="color:#ddd;max-width:85%;">
+
+                                        @if (string.IsNullOrWhiteSpace(conversacion.UltimoMensaje))
+                                        {
+                                            <span style="color:#888;">
+                                                Inicia una conversación...
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            @conversacion.UltimoMensaje
+                                        }
+
+                                    </div>
+
+                                    @if (conversacion.NoLeidos > 0)
+                                    {
+                                        <span class="badge rounded-pill"
+                                              style="background:#d4af37;color:black;">
+                                            @conversacion.NoLeidos
+                                        </span>
+                                    }
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <div class="mt-2 d-flex justify-content-between">
+
+                            <small style="color:#888;">
+                                Estado: @conversacion.Estado
+                            </small>
+
+                            <small style="color:#d4af37;">
+                                Abrir conversación
+                                <i class="bi bi-chevron-right"></i>
+                            </small>
+
+                        </div>
+
+                    </div>
+
+                </a>
+            }
+
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private bool Cargando = true;
+
+    private List<ConversacionVM> Conversaciones = new();
+
+    private int TotalNoLeidos = 0;
+
+    private readonly string[] EstadosConChat =
+    {
+        "Aceptada",
+        "En curso",
+        "Finalizada"
+    };
+
+    private readonly CancellationTokenSource cancellationTokenSource = new();
+
+    private Task? tareaActualizacion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        await CargarConversaciones();
+
+        tareaActualizacion = ActualizarPeriodicamenteAsync(
+            cancellationTokenSource.Token);
+    }
+
+    private async Task CargarConversaciones()
+    {
+        int usuarioId = Sesion.UsuarioActual?.Id ?? 0;
+
+        if (usuarioId == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            var rentas = await db.Rentas
+                .AsNoTracking()
+                .Include(r => r.Producto)
+                    .ThenInclude(p => p!.Usuario)
+                .Include(r => r.Usuario)
+                .Where(r =>
+                    EstadosConChat.Contains(r.Estado) &&
+                    (
+                        r.UsuarioId == usuarioId ||
+                        (r.Producto != null &&
+                         r.Producto.UsuarioId == usuarioId)
+                    ))
+                .ToListAsync();
+
+            if (rentas.Count == 0)
+            {
+                Conversaciones.Clear();
+                TotalNoLeidos = 0;
+                return;
+            }
+
+            var rentaIds = rentas.Select(r => r.Id).ToList();
+
+            var mensajes = await db.MensajesChat
+                .AsNoTracking()
+                .Where(m => rentaIds.Contains(m.RentaId))
+                .OrderBy(m => m.FechaEnvio)
+                .ToListAsync();
+
+            var nuevasConversaciones = new List<ConversacionVM>();
+
+            foreach (var renta in rentas)
+            {
+                var mensajesRenta = mensajes
+                    .Where(m => m.RentaId == renta.Id)
+                    .OrderBy(m => m.FechaEnvio)
+                    .ToList();
+
+                var ultimoMensaje = mensajesRenta.LastOrDefault();
+
+                bool soyQuienRenta = renta.UsuarioId == usuarioId;
+
+                string nombreContacto = soyQuienRenta
+                    ? renta.Producto?.Usuario?.Nombre ?? "Propietario"
+                    : renta.Usuario?.Nombre ?? "Usuario";
+
+                int noLeidos = mensajesRenta.Count(m =>
+                    m.UsuarioId != usuarioId && !m.Leido);
+
+                nuevasConversaciones.Add(new ConversacionVM
+                {
+                    RentaId = renta.Id,
+
+                    NombreContacto = nombreContacto,
+
+                    ProductoNombre =
+                        renta.Producto?.Nombre ?? "Producto",
+
+                    UltimoMensaje =
+                        ultimoMensaje?.Mensaje ?? string.Empty,
+
+                    FechaUltimoMensaje =
+                        ultimoMensaje?.FechaEnvio,
+
+                    NoLeidos = noLeidos,
+
+                    Estado = renta.Estado
+                });
+            }
+
+            Conversaciones = nuevasConversaciones
+                .OrderByDescending(c =>
+                    c.FechaUltimoMensaje ?? DateTime.MinValue)
+                .ToList();
+
+            TotalNoLeidos = Conversaciones.Sum(c => c.NoLeidos);
+        }
+        catch (Exception)
+        {
+            // Se conserva la información anterior si falla una consulta.
+        }
+        finally
+        {
+            Cargando = false;
+        }
+    }
+
+    private async Task ActualizarPeriodicamenteAsync(
+        CancellationToken cancellationToken)
+    {
+        using var temporizador = new PeriodicTimer(
+            TimeSpan.FromSeconds(5));
+
+        try
+        {
+            while (await temporizador.WaitForNextTickAsync(cancellationToken))
+            {
+                await CargarConversaciones();
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Se detiene la actualización al salir del módulo.
+        }
+    }
+
+    private class ConversacionVM
+    {
+        public int RentaId { get; set; }
+
+        public string NombreContacto { get; set; } = string.Empty;
+
+        public string ProductoNombre { get; set; } = string.Empty;
+
+        public string UltimoMensaje { get; set; } = string.Empty;
+
+        public DateTime? FechaUltimoMensaje { get; set; }
+
+        public int NoLeidos { get; set; }
+
+        public string Estado { get; set; } = string.Empty;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await cancellationTokenSource.CancelAsync();
+
+        if (tareaActualizacion != null)
+        {
+            try
+            {
+                await tareaActualizacion;
+            }
+            catch (OperationCanceledException)
+            {
+                // La actualización fue cancelada correctamente.
+            }
+        }
+
+        cancellationTokenSource.Dispose();
+    }
+}

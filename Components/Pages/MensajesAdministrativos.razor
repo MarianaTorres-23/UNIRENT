@@ -1,0 +1,328 @@
+@page "/mensajes-administrativos"
+@page "/mensajes-administrativos/{PropietarioId:int}"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta
+@using proyecto_renta.Models
+
+@inject IDbContextFactory<UniRentDbContext> DbFactory
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Mensajes de propietarios - UniRent</PageTitle>
+
+<div class="container py-4">
+
+    <h3 style="color:#d4af37;">Mensajes de propietarios</h3>
+
+    <p style="color:#aaa;">
+        Consulta y responde mensajes relacionados con pagos,
+        transferencias y movimientos de los propietarios.
+    </p>
+
+    @if (cargando)
+    {
+        <div class="text-center p-5" style="color:#d4af37;">
+            Cargando conversaciones...
+        </div>
+    }
+    else if (!esAdministrador)
+    {
+        <div class="alert alert-danger">
+            No tienes permiso para acceder a esta sección.
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-warning">
+            @error
+        </div>
+    }
+    else if (!conversaciones.Any())
+    {
+        <div class="card p-4 mt-3"
+             style="background:#111;color:white;border:1px solid #333;">
+            <h5 style="color:#d4af37;">No hay conversaciones</h5>
+            <p class="mb-0">
+                Cuando un propietario se comunique con UniRent,
+                su conversación aparecerá aquí.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <span style="color:#aaa;">
+                Conversaciones registradas: @conversaciones.Count
+            </span>
+
+            <button class="btn btn-outline-warning btn-sm"
+                    @onclick="CargarConversaciones">
+                Actualizar
+            </button>
+        </div>
+
+        @foreach (var conversacion in conversaciones)
+        {
+            <div class="card mb-3"
+                 style="background:#111;color:white;border:1px solid #444;">
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between align-items-start">
+
+                        <div>
+                            <h5 style="color:#d4af37;">
+                                @conversacion.NombrePropietario
+                            </h5>
+
+                            <small style="color:#aaa;">
+                                @conversacion.CorreoPropietario
+                            </small>
+                        </div>
+
+                        @if (conversacion.MensajesNoLeidos > 0)
+                        {
+                            <span class="badge bg-warning text-dark">
+                                @conversacion.MensajesNoLeidos sin leer
+                            </span>
+                        }
+                    </div>
+
+                    <hr style="border-color:#444;" />
+
+                    <p style="color:#ddd;">
+                        @if (string.IsNullOrWhiteSpace(conversacion.UltimoMensaje))
+                        {
+                            <em>Sin mensajes todavía.</em>
+                        }
+                        else
+                        {
+                            @conversacion.UltimoMensaje
+                        }
+                    </p>
+
+                    <div class="d-flex justify-content-between align-items-center">
+
+                        <small style="color:#888;">
+                            @if (conversacion.FechaUltimoMensaje.HasValue)
+                            {
+                                @conversacion.FechaUltimoMensaje.Value.ToString("dd/MM/yyyy HH:mm")
+                            }
+                            else
+                            {
+                                @conversacion.FechaCreacion.ToString("dd/MM/yyyy HH:mm")
+                            }
+                        </small>
+
+                        <button class="btn btn-warning btn-sm"
+                                @onclick="() => AbrirConversacion(conversacion.Id)">
+                            Abrir conversación
+                        </button>
+
+                    </div>
+
+                </div>
+            </div>
+        }
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public int? PropietarioId { get; set; }
+
+    private List<ConversacionResumen> conversaciones = new();
+
+    private bool cargando = true;
+    private bool esAdministrador = false;
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        esAdministrador =
+            Sesion.EstaLogueado &&
+            Sesion.UsuarioActual?.Rol == "Administrador";
+
+        if (!esAdministrador)
+        {
+            cargando = false;
+            return;
+        }
+
+        if (PropietarioId.HasValue)
+        {
+            await AbrirOCrearConversacion(PropietarioId.Value);
+        }
+        else
+        {
+            await CargarConversaciones();
+        }
+    }
+
+    private async Task AbrirOCrearConversacion(int propietarioId)
+    {
+        cargando = true;
+        error = "";
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var propietario = await db.Usuarios
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u =>
+                    u.Id == propietarioId &&
+                    u.Rol != "Administrador");
+
+            if (propietario == null)
+            {
+                error = "No se encontró al propietario solicitado.";
+                return;
+            }
+
+            bool tieneProductos = await db.Productos
+                .AnyAsync(p => p.UsuarioId == propietarioId);
+
+            bool tienePagos = await db.PagosPropietarios
+                .AnyAsync(p => p.UsuarioId == propietarioId);
+
+            if (!tieneProductos && !tienePagos)
+            {
+                error = "Este usuario todavía no tiene productos publicados ni registros de pagos como propietario.";
+                return;
+            }
+
+            var conversacion = await db.ConversacionesAdministrativas
+                .FirstOrDefaultAsync(c =>
+                    c.PropietarioId == propietarioId);
+
+            if (conversacion == null)
+            {
+                conversacion = new ConversacionAdministrativa
+                {
+                    PropietarioId = propietarioId,
+                    FechaCreacion = DateTime.Now,
+                    Activa = true
+                };
+
+                db.ConversacionesAdministrativas.Add(conversacion);
+
+                await db.SaveChangesAsync();
+            }
+            else if (!conversacion.Activa)
+            {
+                conversacion.Activa = true;
+                await db.SaveChangesAsync();
+            }
+
+            Navigation.NavigateTo(
+                $"/chat-administrativo/{conversacion.Id}");
+        }
+        catch (DbUpdateException)
+        {
+            error = "No fue posible crear la conversación. Actualiza la página e intenta nuevamente.";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al abrir conversación: " + ex.Message);
+            error = "Ocurrió un problema al abrir la conversación.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task CargarConversaciones()
+    {
+        if (!esAdministrador)
+            return;
+
+        cargando = true;
+        error = "";
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var administradorId = Sesion.UsuarioActual!.Id;
+
+            var datos = await db.ConversacionesAdministrativas
+                .AsNoTracking()
+                .Where(c => c.Activa)
+                .OrderByDescending(c =>
+                    c.FechaUltimoMensaje ?? c.FechaCreacion)
+                .Select(c => new
+                {
+                    c.Id,
+                    c.PropietarioId,
+
+                    Nombre = c.Propietario != null
+                        ? c.Propietario.Nombre + " " + c.Propietario.Apellidos
+                        : "Propietario",
+
+                    Correo = c.Propietario != null
+                        ? c.Propietario.Correo
+                        : "",
+
+                    c.FechaCreacion,
+                    c.FechaUltimoMensaje,
+
+                    UltimoMensaje = db.MensajesAdministrativos
+                        .Where(m => m.ConversacionAdministrativaId == c.Id)
+                        .OrderByDescending(m => m.FechaEnvio)
+                        .Select(m => m.Mensaje)
+                        .FirstOrDefault(),
+
+                    MensajesNoLeidos = db.MensajesAdministrativos
+                        .Count(m =>
+                            m.ConversacionAdministrativaId == c.Id &&
+                            !m.Leido &&
+                            m.UsuarioId != administradorId)
+                })
+                .ToListAsync();
+
+            conversaciones = datos.Select(c => new ConversacionResumen
+            {
+                Id = c.Id,
+                PropietarioId = c.PropietarioId,
+                NombrePropietario = c.Nombre,
+                CorreoPropietario = c.Correo,
+                FechaCreacion = c.FechaCreacion,
+                FechaUltimoMensaje = c.FechaUltimoMensaje,
+                UltimoMensaje = c.UltimoMensaje,
+                MensajesNoLeidos = c.MensajesNoLeidos
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al cargar mensajes administrativos: " + ex.Message);
+            error = "No fue posible cargar las conversaciones.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void AbrirConversacion(int conversacionId)
+    {
+        Navigation.NavigateTo(
+            $"/chat-administrativo/{conversacionId}");
+    }
+
+    private class ConversacionResumen
+    {
+        public int Id { get; set; }
+        public int PropietarioId { get; set; }
+        public string NombrePropietario { get; set; } = "";
+        public string CorreoPropietario { get; set; } = "";
+        public DateTime FechaCreacion { get; set; }
+        public DateTime? FechaUltimoMensaje { get; set; }
+        public string? UltimoMensaje { get; set; }
+        public int MensajesNoLeidos { get; set; }
+    }
+}

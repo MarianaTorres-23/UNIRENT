@@ -1,0 +1,382 @@
+@page "/chat-administrativo/{ConversacionId:int}"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta
+@using proyecto_renta.Models
+
+@inject IDbContextFactory<UniRentDbContext> DbFactory
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Comunicación con UniRent</PageTitle>
+
+<div class="container py-4">
+
+    @if (cargando)
+    {
+        <div class="text-center p-5" style="color:#d4af37;">
+            Cargando conversación...
+        </div>
+    }
+    else if (!autorizado)
+    {
+        <div class="alert alert-danger">
+            No tienes permiso para consultar esta conversación.
+        </div>
+    }
+    else
+    {
+        <div class="card"
+             style="background:#111;color:white;border:1px solid #444;">
+
+            <div class="card-header d-flex justify-content-between align-items-center"
+                 style="background:#171717;border-bottom:1px solid #444;">
+
+                <div>
+                    <h4 style="color:#d4af37;margin:0;">
+                        Comunicación con UniRent
+                    </h4>
+
+                    <small style="color:#aaa;">
+                        @if (esAdministrador)
+                        {
+                            @nombrePropietario
+                        }
+                        else
+                        {
+                            <text>Soporte administrativo</text>
+                        }
+                    </small>
+                </div>
+
+                <button class="btn btn-outline-warning btn-sm"
+                        @onclick="Volver">
+                    Volver
+                </button>
+            </div>
+
+            <div class="card-body"
+                 style="height:450px;overflow-y:auto;background:#090909;">
+
+                @if (!mensajes.Any())
+                {
+                    <div class="text-center p-5" style="color:#888;">
+                        Todavía no hay mensajes.
+                    </div>
+                }
+                else
+                {
+                    @foreach (var mensaje in mensajes)
+                    {
+                        bool esMio = mensaje.UsuarioId == usuarioId;
+
+                        <div class="d-flex mb-3 @(esMio ? "justify-content-end" : "justify-content-start")">
+
+                            <div style="max-width:80%;
+                                        padding:12px;
+                                        border-radius:12px;
+                                        background:@(esMio ? "#493b12" : "#222");
+                                        border:1px solid @(esMio ? "#d4af37" : "#444");">
+
+                                <div style="color:#d4af37;font-size:13px;">
+                                    @mensaje.NombreRemitente
+                                </div>
+
+                                <div style="color:white;white-space:pre-wrap;overflow-wrap:anywhere;">
+                                    @mensaje.Texto
+                                </div>
+
+                                <div class="text-end mt-2"
+                                     style="color:#aaa;font-size:11px;">
+                                    @mensaje.FechaEnvio.ToString("dd/MM/yyyy HH:mm")
+                                </div>
+
+                            </div>
+                        </div>
+                    }
+                }
+
+            </div>
+
+            <div class="card-footer"
+                 style="background:#171717;border-top:1px solid #444;">
+
+                <div class="mb-2">
+                    <textarea class="form-control"
+                              rows="3"
+                              maxlength="1000"
+                              placeholder="Escribe tu mensaje..."
+                              @bind="nuevoMensaje"
+                              style="background:#090909;color:white;border:1px solid #555;">
+                    </textarea>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center">
+
+                    <small style="color:#888;">
+                        Máximo 1000 caracteres.
+                    </small>
+
+                    <button class="btn btn-warning"
+                            @onclick="EnviarMensaje"
+                            disabled="@(!PuedeEnviar)">
+                        Enviar mensaje
+                    </button>
+
+                </div>
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public int ConversacionId { get; set; }
+
+    private List<MensajeVista> mensajes = new();
+
+    private string nuevoMensaje = "";
+    private string nombrePropietario = "";
+
+    private int usuarioId;
+    private bool esAdministrador;
+    private bool cargando = true;
+    private bool autorizado;
+
+    private CancellationTokenSource? cancelacion;
+    private Task? tareaActualizacion;
+
+    private bool PuedeEnviar =>
+        autorizado &&
+        !string.IsNullOrWhiteSpace(nuevoMensaje) &&
+        nuevoMensaje.Trim().Length <= 1000;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaLogueado || Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        usuarioId = Sesion.UsuarioActual.Id;
+        esAdministrador = Sesion.UsuarioActual.Rol == "Administrador";
+
+        await VerificarAcceso();
+
+        cargando = false;
+
+        if (autorizado)
+        {
+            await CargarMensajes();
+
+            cancelacion = new CancellationTokenSource();
+            tareaActualizacion = ActualizarPeriodicamente(cancelacion.Token);
+        }
+    }
+
+    private async Task VerificarAcceso()
+    {
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var conversacion = await db.ConversacionesAdministrativas
+                .AsNoTracking()
+                .Where(c =>
+                    c.Id == ConversacionId &&
+                    c.Activa &&
+                    (esAdministrador || c.PropietarioId == usuarioId))
+                .Select(c => new
+                {
+                    c.Id,
+                    Nombre = c.Propietario != null
+                        ? c.Propietario.Nombre + " " + c.Propietario.Apellidos
+                        : "Propietario"
+                })
+                .FirstOrDefaultAsync();
+
+            if (conversacion == null)
+            {
+                autorizado = false;
+                return;
+            }
+
+            nombrePropietario = conversacion.Nombre;
+            autorizado = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al verificar conversación: " + ex.Message);
+            autorizado = false;
+        }
+    }
+
+    private async Task CargarMensajes()
+    {
+        if (!autorizado)
+            return;
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var nuevosMensajes = await db.MensajesAdministrativos
+                .AsNoTracking()
+                .Where(m => m.ConversacionAdministrativaId == ConversacionId)
+                .OrderBy(m => m.FechaEnvio)
+                .Select(m => new MensajeVista
+                {
+                    Id = m.Id,
+                    UsuarioId = m.UsuarioId,
+                    Texto = m.Mensaje,
+                    FechaEnvio = m.FechaEnvio,
+                    NombreRemitente = m.Usuario != null
+                        ? m.Usuario.Nombre + " " + m.Usuario.Apellidos
+                        : "Usuario"
+                })
+                .ToListAsync();
+
+            mensajes = nuevosMensajes;
+
+            var mensajesPendientes = await db.MensajesAdministrativos
+                .Where(m =>
+                    m.ConversacionAdministrativaId == ConversacionId &&
+                    m.UsuarioId != usuarioId &&
+                    !m.Leido)
+                .ToListAsync();
+
+            foreach (var mensaje in mensajesPendientes)
+            {
+                mensaje.Leido = true;
+            }
+
+            if (mensajesPendientes.Any())
+            {
+                await db.SaveChangesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al cargar mensajes: " + ex.Message);
+        }
+    }
+
+    private async Task EnviarMensaje()
+    {
+        if (!PuedeEnviar)
+            return;
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+
+            var conversacion = await db.ConversacionesAdministrativas
+                .FirstOrDefaultAsync(c =>
+                    c.Id == ConversacionId &&
+                    c.Activa &&
+                    (esAdministrador || c.PropietarioId == usuarioId));
+
+            if (conversacion == null)
+            {
+                autorizado = false;
+                return;
+            }
+
+            var texto = nuevoMensaje.Trim();
+
+            var mensaje = new MensajeAdministrativo
+            {
+                ConversacionAdministrativaId = ConversacionId,
+                UsuarioId = usuarioId,
+                Mensaje = texto,
+                FechaEnvio = DateTime.Now,
+                Leido = false
+            };
+
+            db.MensajesAdministrativos.Add(mensaje);
+
+            conversacion.FechaUltimoMensaje = DateTime.Now;
+
+            await db.SaveChangesAsync();
+
+            nuevoMensaje = "";
+
+            await CargarMensajes();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al enviar mensaje: " + ex.Message);
+        }
+    }
+
+    private async Task ActualizarPeriodicamente(CancellationToken token)
+    {
+        using var temporizador = new PeriodicTimer(
+            TimeSpan.FromSeconds(4));
+
+        try
+        {
+            while (await temporizador.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await CargarMensajes();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error al actualizar conversación: " + ex.Message);
+        }
+    }
+
+    private void Volver()
+    {
+        if (esAdministrador)
+        {
+            Navigation.NavigateTo("/mensajes-administrativos");
+        }
+        else
+        {
+            Navigation.NavigateTo("/soporte-unirent");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (cancelacion != null)
+        {
+            await cancelacion.CancelAsync();
+            cancelacion.Dispose();
+        }
+
+        if (tareaActualizacion != null)
+        {
+            try
+            {
+                await tareaActualizacion;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private class MensajeVista
+    {
+        public int Id { get; set; }
+        public int UsuarioId { get; set; }
+        public string Texto { get; set; } = "";
+        public string NombreRemitente { get; set; } = "";
+        public DateTime FechaEnvio { get; set; }
+    }
+}

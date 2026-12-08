@@ -1,0 +1,468 @@
+@page "/editar-producto/{ProductoId:int}"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using proyecto_renta.Models
+@using proyecto_renta
+
+@inject UniRentDbContext Db
+@inject UsuarioActualService Sesion
+@inject NavigationManager Navigation
+
+<PageTitle>Editar producto - UniRent</PageTitle>
+
+<div class="container py-5">
+
+    <div class="row justify-content-center">
+
+        <div class="col-md-8 col-lg-7">
+
+            <div class="card shadow-sm">
+
+                <div class="card-body p-4">
+
+                    <div class="text-center mb-4">
+                        <div style="font-size:45px;color:#d4af37;">
+                            <i class="bi bi-pencil-square"></i>
+                        </div>
+
+                        <h2>Editar producto</h2>
+
+                        <p class="text-muted">
+                            Modifica la información de tu publicación.
+                        </p>
+                    </div>
+
+                    @if (cargando)
+                    {
+                        <p class="text-center">Cargando producto...</p>
+                    }
+                    else if (producto == null)
+                    {
+                        <div class="alert alert-warning">
+                            No se encontró el producto o no tienes permiso para editarlo.
+                        </div>
+
+                        <a href="/productos" class="btn btn-secondary w-100">
+                            Regresar a productos
+                        </a>
+                    }
+                    else
+                    {
+                        <!-- NOMBRE -->
+                        <div class="mb-3">
+                            <label class="form-label">Nombre del producto</label>
+
+                            <input type="text"
+                                   class="form-control"
+                                   @bind="nombre" />
+                        </div>
+
+                        <!-- DESCRIPCIÓN -->
+                        <div class="mb-3">
+                            <label class="form-label">Descripción</label>
+
+                            <textarea class="form-control"
+                                      rows="3"
+                                      @bind="descripcion">
+                            </textarea>
+                        </div>
+
+                        <!-- CATEGORÍA -->
+                        <div class="mb-3">
+                            <label class="form-label">Categoría</label>
+
+                            <select class="form-select" @bind="categoria">
+                                <option value="">Selecciona una categoría</option>
+                                <option value="Calculadoras">Calculadoras</option>
+                                <option value="Libros">Libros</option>
+                                <option value="Computadoras">Computadoras</option>
+                                <option value="Electrónica">Electrónica</option>
+                                <option value="Otros">Otros</option>
+                            </select>
+                        </div>
+
+                        <!-- PRECIO -->
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Precio de renta por semana
+                            </label>
+
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+
+                                <input type="number"
+                                       class="form-control"
+                                       min="1"
+                                       step="0.01"
+                                       @bind="precioRenta" />
+                            </div>
+                        </div>
+
+                        <!-- VALOR ESTIMADO -->
+                        <div class="mb-3">
+                            <label class="form-label">
+                                Valor estimado del producto
+                            </label>
+
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+
+                                <input type="number"
+                                       class="form-control"
+                                       min="1"
+                                       step="0.01"
+                                       @bind="valorEstimado"
+                                       @bind:after="CalcularDeposito" />
+                            </div>
+                        </div>
+
+                        <!-- DEPÓSITO -->
+                        <div class="card bg-light mb-4">
+                            <div class="card-body">
+
+                                <h5>
+                                    <i class="bi bi-shield-check"></i>
+                                    Depósito de seguridad
+                                </h5>
+
+                                <p class="text-muted">
+                                    Se calcula automáticamente según el valor estimado.
+                                </p>
+
+                                <label class="form-label">
+                                    Depósito recomendado
+                                </label>
+
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+
+                                    <input type="text"
+                                           class="form-control"
+                                           value="@depositoSeguridad.ToString("0.00")"
+                                           readonly />
+                                </div>
+
+                                <small class="text-muted">
+                                    @PorcentajeDeposito% del valor estimado.
+                                </small>
+
+                            </div>
+                        </div>
+
+                        <!-- UNIVERSIDAD -->
+                        <div class="mb-3">
+                            <label class="form-label">Universidad</label>
+
+                            <select class="form-select" @bind="universidadId">
+                                <option value="0">Selecciona una universidad</option>
+
+                                @foreach (var universidad in Universidades)
+                                {
+                                    <option value="@universidad.Id">
+                                        @universidad.Nombre
+                                    </option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- ICONO -->
+                        <div class="mb-4">
+                            <label class="form-label">Icono del producto</label>
+
+                            <select class="form-select" @bind="icono">
+                                <option value="">Selecciona un icono</option>
+                                <option value="bi bi-calculator">Calculadora</option>
+                                <option value="bi bi-book">Libro</option>
+                                <option value="bi bi-laptop">Computadora</option>
+                                <option value="bi bi-battery-charging">Electrónica</option>
+                                <option value="bi bi-box-seam">Otro</option>
+                            </select>
+                        </div>
+
+                        <!-- FOTO ACTUAL -->
+                        <div class="mb-3">
+                            <label class="form-label">Fotografía actual</label>
+
+                            @if (!string.IsNullOrWhiteSpace(foto))
+                            {
+                                <div class="text-center mb-3">
+                                    <img src="data:image/jpeg;base64,@foto"
+                                         alt="Fotografía del producto"
+                                         style="width:200px;height:160px;object-fit:contain;"
+                                         class="img-fluid rounded" />
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted">
+                                    Este producto no tiene fotografía.
+                                </p>
+                            }
+                        </div>
+
+                        <!-- CAMBIAR FOTO -->
+                        <div class="mb-4">
+                            <label class="form-label">
+                                Cambiar fotografía
+                            </label>
+
+                            <InputFile OnChange="SeleccionarFoto"
+                                       class="form-control"
+                                       accept="image/jpeg,image/png,image/webp" />
+
+                            <small class="text-muted">
+                                Si no seleccionas otra fotografía, se conservará la actual.
+                                Tamaño máximo: 5 MB.
+                            </small>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(mensajeError))
+                        {
+                            <div class="alert alert-danger">
+                                @mensajeError
+                            </div>
+                        }
+
+                        @if (guardado)
+                        {
+                            <div class="alert alert-success">
+                                Los cambios se guardaron correctamente.
+                            </div>
+                        }
+
+                        <!-- BOTONES -->
+                        <button class="btn btn-warning w-100 mb-2"
+                                @onclick="GuardarCambios"
+                                disabled="@guardando">
+
+                            @(guardando ? "Guardando..." : "Guardar cambios")
+
+                        </button>
+
+                        <button class="btn btn-outline-secondary w-100"
+                                @onclick="Regresar"
+                                disabled="@guardando">
+                            Cancelar
+                        </button>
+                    }
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+
+    [Parameter]
+    public int ProductoId { get; set; }
+
+    private Producto? producto;
+
+    private List<Universidad> Universidades = new();
+
+    private string nombre = "";
+    private string descripcion = "";
+    private string categoria = "";
+    private string icono = "";
+    private string foto = "";
+
+    private decimal precioRenta;
+    private decimal valorEstimado;
+    private decimal depositoSeguridad;
+
+    private int universidadId;
+
+    private string mensajeError = "";
+
+    private bool cargando = true;
+    private bool guardando = false;
+    private bool guardado = false;
+
+    private decimal PorcentajeDeposito
+    {
+        get
+        {
+            if (valorEstimado <= 500)
+                return 20;
+
+            if (valorEstimado <= 1500)
+                return 30;
+
+            if (valorEstimado <= 3000)
+                return 40;
+
+            return 50;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        cargando = true;
+
+        if (Sesion.UsuarioActual == null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        Universidades = await Db.Universidades
+            .OrderBy(u => u.Nombre)
+            .ToListAsync();
+
+        // SOLO SE PUEDE EDITAR UN PRODUCTO PROPIO
+        producto = await Db.Productos
+            .FirstOrDefaultAsync(p =>
+                p.Id == ProductoId &&
+                p.UsuarioId == Sesion.UsuarioActual.Id);
+
+        if (producto != null)
+        {
+            nombre = producto.Nombre;
+            descripcion = producto.Descripcion;
+            categoria = producto.Categoria;
+            precioRenta = producto.PrecioRenta;
+            valorEstimado = producto.ValorEstimado;
+            depositoSeguridad = producto.DepositoSeguridad;
+            universidadId = producto.UniversidadId;
+            icono = producto.Icono;
+            foto = producto.Foto ?? "";
+        }
+
+        cargando = false;
+    }
+
+    private void CalcularDeposito()
+    {
+        if (valorEstimado <= 0)
+        {
+            depositoSeguridad = 0;
+            return;
+        }
+
+        depositoSeguridad = Math.Round(
+            valorEstimado * PorcentajeDeposito / 100,
+            2);
+    }
+
+    private async Task SeleccionarFoto(InputFileChangeEventArgs e)
+    {
+        mensajeError = "";
+
+        var archivo = e.File;
+
+        if (archivo == null)
+            return;
+
+        var tiposPermitidos = new[]
+        {
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        };
+
+        if (!tiposPermitidos.Contains(archivo.ContentType))
+        {
+            mensajeError = "Selecciona una imagen JPG, PNG o WEBP.";
+            return;
+        }
+
+        if (archivo.Size > 5 * 1024 * 1024)
+        {
+            mensajeError = "La fotografía no debe superar los 5 MB.";
+            return;
+        }
+
+        try
+        {
+            using var stream = archivo.OpenReadStream(5 * 1024 * 1024);
+            using var memoryStream = new MemoryStream();
+
+            await stream.CopyToAsync(memoryStream);
+
+            foto = Convert.ToBase64String(memoryStream.ToArray());
+        }
+        catch
+        {
+            mensajeError = "No se pudo cargar la fotografía.";
+        }
+    }
+
+    private async Task GuardarCambios()
+    {
+        mensajeError = "";
+        guardado = false;
+
+        if (guardando || producto == null)
+            return;
+
+        if (Sesion.UsuarioActual == null ||
+            producto.UsuarioId != Sesion.UsuarioActual.Id)
+        {
+            mensajeError = "No tienes permiso para editar este producto.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(nombre) ||
+            string.IsNullOrWhiteSpace(descripcion) ||
+            string.IsNullOrWhiteSpace(categoria) ||
+            precioRenta <= 0 ||
+            valorEstimado <= 0 ||
+            universidadId <= 0 ||
+            string.IsNullOrWhiteSpace(icono))
+        {
+            mensajeError = "Por favor completa todos los campos correctamente.";
+            return;
+        }
+
+        if (!Universidades.Any(u => u.Id == universidadId))
+        {
+            mensajeError = "Selecciona una universidad válida.";
+            return;
+        }
+
+        guardando = true;
+
+        try
+        {
+            CalcularDeposito();
+
+            // ACTUALIZAR EL MISMO REGISTRO
+            producto.Nombre = nombre.Trim();
+            producto.Descripcion = descripcion.Trim();
+            producto.Categoria = categoria;
+            producto.PrecioRenta = precioRenta;
+            producto.ValorEstimado = valorEstimado;
+            producto.DepositoSeguridad = depositoSeguridad;
+            producto.UniversidadId = universidadId;
+            producto.Icono = icono;
+            producto.Foto = foto;
+
+            await Db.SaveChangesAsync();
+
+            guardado = true;
+
+            await Task.Delay(800);
+
+            Navigation.NavigateTo($"/mi-perfil/{Sesion.UsuarioActual.Id}");
+        }
+        catch
+        {
+            mensajeError = "Ocurrió un problema al guardar los cambios. Intenta nuevamente.";
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private void Regresar()
+    {
+        if (Sesion.UsuarioActual != null)
+        {
+            Navigation.NavigateTo($"/mi-perfil/{Sesion.UsuarioActual.Id}");
+        }
+    }
+}

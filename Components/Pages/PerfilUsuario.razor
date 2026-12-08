@@ -1,0 +1,164 @@
+@page "/perfil/{UsuarioId:int}"
+@rendermode InteractiveServer
+
+@using Microsoft.EntityFrameworkCore
+@using proyecto_renta.Models
+
+@inject UniRentDbContext Db
+
+<PageTitle>Perfil del propietario - UniRent</PageTitle>
+
+<div class="container mt-4">
+
+    <a href="/productos" class="btn btn-outline-secondary mb-4">
+        ← Regresar a productos
+    </a>
+
+    @if (cargando)
+    {
+        <p class="text-center">Cargando perfil...</p>
+    }
+    else if (propietario == null)
+    {
+        <div class="alert alert-warning text-center">
+            <h4>Perfil no disponible</h4>
+            <p>Este usuario no existe o su cuenta no está disponible.</p>
+        </div>
+    }
+    else
+    {
+        <!-- INFORMACIÓN DEL PROPIETARIO -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body text-center p-4">
+
+                <div class="mb-3">
+                    <i class="bi bi-person-circle"
+                       style="font-size:75px;color:#d4af37;"></i>
+                </div>
+
+                <h2>
+                    @propietario.Nombre @propietario.Apellidos
+                </h2>
+
+                <p class="text-muted mb-2">
+                    @(propietario.Universidad?.Nombre ?? "Universidad no registrada")
+                </p>
+
+                <span class="badge bg-secondary">
+                    Propietario de UniRent
+                </span>
+
+            </div>
+        </div>
+
+        <!-- PRODUCTOS PUBLICADOS -->
+        <div class="mb-4">
+            <h3>Productos publicados</h3>
+
+            <p class="text-muted">
+                Consulta los artículos que este usuario tiene disponibles.
+            </p>
+
+            <strong>
+                Productos publicados: @Productos.Count
+            </strong>
+        </div>
+
+        @if (Productos.Any())
+        {
+            <div class="row">
+                @foreach (var producto in Productos)
+                {
+                    <div class="col-md-4 mb-4">
+                        <div class="card h-100 shadow-sm">
+
+                            <div class="card-body">
+
+                                <div class="text-center mb-3">
+
+                                    @if (!string.IsNullOrWhiteSpace(producto.Foto))
+                                    {
+                                        <img src="data:image/jpeg;base64,@producto.Foto"
+                                             alt="@producto.Nombre"
+                                             style="width:180px;height:150px;object-fit:contain;"
+                                             class="img-fluid rounded" />
+                                    }
+                                    else
+                                    {
+                                        <div style="font-size:55px;">
+                                            <i class="@producto.Icono"></i>
+                                        </div>
+                                    }
+
+                                </div>
+
+                                <h5>@producto.Nombre</h5>
+
+                                <p class="text-muted">
+                                    @producto.Descripcion
+                                </p>
+
+                                <div class="mb-2">
+                                    <span class="badge bg-secondary">
+                                        @producto.Categoria
+                                    </span>
+                                </div>
+
+                                <p class="mt-3">
+                                    <small class="text-muted">
+                                        Precio de renta
+                                    </small>
+
+                                    <strong class="d-block text-primary">
+                                        $@producto.PrecioRenta / semana
+                                    </strong>
+                                </p>
+
+                                <a class="btn btn-primary w-100"
+                                   href="@($"/producto/{Uri.EscapeDataString(producto.Nombre)}")">
+                                    Ver producto
+                                </a>
+
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-info text-center">
+                Este usuario todavía no tiene productos publicados.
+            </div>
+        }
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public int UsuarioId { get; set; }
+
+    private Usuario? propietario;
+    private List<Producto> Productos = new();
+    private bool cargando = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        cargando = true;
+
+        propietario = await Db.Usuarios
+            .Include(u => u.Universidad)
+            .FirstOrDefaultAsync(u =>
+                u.Id == UsuarioId && u.Activa);
+
+        if (propietario != null)
+        {
+            Productos = await Db.Productos
+                .Where(p => p.UsuarioId == UsuarioId)
+                .ToListAsync();
+        }
+
+        cargando = false;
+    }
+}
